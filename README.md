@@ -56,3 +56,36 @@
 ## 方案变更流程
 
 新想法先记录为待讨论问题或 GitHub Issue；评审后更新对应文档和 ADR。只有明确批准进入实现阶段后，才建立实现任务。详见 [AGENTS.md](AGENTS.md)。
+
+
+## 仓库目录
+
+```text
+OrzMCLive/
+├── plugin/                 # Paper 插件职责规划
+│   ├── player-observer/
+│   ├── camera-bridge/
+│   └── permissions/
+├── camera/                 # 摄像机客户端与自动摄影规划
+│   ├── client/
+│   ├── automation/
+│   └── adapters/
+├── backend/                # 控制平面服务规划
+│   ├── api/
+│   ├── websocket/
+│   ├── camera-manager/
+│   ├── control-queue/
+│   ├── scheduler/
+│   └── monitoring/
+├── web/                    # 观众与管理 Web 平台规划
+├── deployment/             # OBS、容器化与运维规划
+│   ├── obs/
+│   ├── docker/
+│   └── scripts/
+├── docs/                   # 产品、架构、协议、安全、路线图、ADR
+├── .github/                # Issue / PR 模板
+├── AGENTS.md               # AI 智能体协作规则
+└── CONTRIBUTING.md
+```
+
+上述目录目前仅包含设计说明和占位文档，不包含可运行实现。
