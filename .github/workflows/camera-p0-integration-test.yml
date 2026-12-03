@@ -1,0 +1,48 @@
+name: Camera P0 Integration Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  t0-smoke-test:
+    name: T0 - Paper 26.2 dual-client smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run isolated Paper and vanilla client smoke test
+        id: fukurou
+        uses: morinoparty/fukurou@d2834e454bd6541db83bb646465f3ef565b0675c
+        with:
+          accept-eula: "true"
+          minecraft-version: "26.2"
+          paper-channel: stable
+          java-version: "25"
+          suite: game-test/fukurou.yml
+          artifact-name: orzmc-live-t0-paper-26.2
+          retention-days: 7
+
+      - name: Record T0 result
+        if: always()
+        env:
+          FUKUROU_RESULT: ${{ steps.fukurou.outputs.result }}
+          FUKUROU_SUMMARY: ${{ steps.fukurou.outputs.tests-summary }}
+          FUKUROU_ARTIFACT: ${{ steps.fukurou.outputs.artifact-name }}
+        run: |
+          {
+            echo "## Camera P0 T0 Smoke Test"
+            echo
+            echo "- Stage: T0 only (no /spectate, no CameraOperator)"
+            echo "- fukurou result: ${FUKUROU_RESULT:-unavailable}"
+            echo "- test summary: ${FUKUROU_SUMMARY:-unavailable}"
+            echo "- artifact: ${FUKUROU_ARTIFACT:-unavailable}"
+            echo "- Minecraft: 26.2 / Paper stable / Java 25"
+            echo "- Environment: ephemeral GitHub-hosted runner; offline-mode clients"
+          } >> "$GITHUB_STEP_SUMMARY"
