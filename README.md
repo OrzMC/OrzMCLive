@@ -32,6 +32,8 @@
 - [决策记录](docs/decisions/README.md)
 - [安全与隐私](docs/security/security.md)
 - [接口与事件协议草案](docs/protocol/overview.md)
+- [控制平面协议契约](docs/protocol/control-plane-contract.md)
+- [直播链路可靠性设计](docs/operations/streaming-reliability.md)
 - [部署与可靠性](docs/operations/deployment.md)
 - [路线图与验收](docs/roadmap/README.md)
 - [AI 智能体协作规范](AGENTS.md)
