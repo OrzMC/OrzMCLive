@@ -50,7 +50,7 @@ jobs:
               text = path.read_text(encoding="utf-8")
               fence_count = sum(
                   1 for line in text.splitlines()
-                  if re.match(r"^\\s{0,3}(`{3,}|~{3,})", line)
+                  if re.match(r"^\s{0,3}(`{3,}|~{3,})", line)
               )
               if fence_count % 2:
                   errors.append(f"Unclosed Markdown code fence: {path}")
@@ -58,13 +58,13 @@ jobs:
               visible_lines = []
               in_fence = False
               for line in text.splitlines():
-                  if re.match(r"^\\s{0,3}(`{3,}|~{3,})", line):
+                  if re.match(r"^\s{0,3}(`{3,}|~{3,})", line):
                       in_fence = not in_fence
                       continue
                   if not in_fence:
                       visible_lines.append(line)
 
-              for target in re.findall(r"!?(?:\\[[^\\]]*\\])\\(([^)]+)\\)", "\\n".join(visible_lines)):
+              for target in re.findall(r"!?(?:\[[^\]]*\])\(([^)]+)\)", "\n".join(visible_lines)):
                   target = target.strip().split()[0].strip("<>")
                   if not target or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target):
                       continue
@@ -75,7 +75,7 @@ jobs:
                       errors.append(f"Broken local link in {path}: {target}")
 
           if errors:
-              print("\\n".join(f"::error::{error}" for error in errors))
+              print("\n".join(f"::error::{error}" for error in errors))
               sys.exit(1)
 
           print(f"Validated {len(markdown_files)} Markdown files.")
