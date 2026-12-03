@@ -12,6 +12,9 @@
 - 默认控制租约 3 分钟，管理员可接管。
 - BlueMap 作为地图能力。
 
+## 已建立的提案
+- [ADR-0001：摄像机技术路线优先验证顺序](0001-camera-route-priority.md) — PROPOSED，先验证 Paper 插件候选，再决定是否引入 Fabric 客户端模组。
+
 ## ADR 模板
 创建 `NNNN-short-title.md`：
 
