@@ -18,12 +18,12 @@
       "seconds": 5
     },
     {
-      "on": "camera-test",
+      "on": "camera_test",
       "action": "screenshot",
       "name": "joined"
     },
     {
-      "on": "target-a",
+      "on": "target_a",
       "action": "screenshot",
       "name": "joined"
     }
