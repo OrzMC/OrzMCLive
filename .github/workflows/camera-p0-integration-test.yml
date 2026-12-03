@@ -26,6 +26,7 @@ jobs:
           paper-channel: stable
           java-version: "25"
           suite: game-test/fukurou.yml
+          plugins: ""
           artifact-name: orzmc-live-t0-paper-26.2
           retention-days: 7
 
