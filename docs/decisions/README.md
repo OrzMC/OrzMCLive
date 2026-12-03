@@ -1,0 +1,38 @@
+# Architecture Decision Records (ADR)
+
+状态：PROPOSED（提出）、ACCEPTED（已确认）、REJECTED（已否决）、SUPERSEDED（已取代）。
+
+## 当前讨论基线
+以下方向来自方案讨论，先作为设计基线，仍需用户评审后逐项记录为正式 ADR：
+- 单摄像机起步，预留多摄像机。
+- 独立 Spectator 客户端路线优先验证。
+- OBS 直接推 Bilibili / YouTube。
+- 控制平面与媒体平面分离。
+- Backend 是摄像机控制权唯一仲裁点。
+- 默认控制租约 3 分钟，管理员可接管。
+- BlueMap 作为地图能力。
+
+## ADR 模板
+创建 `NNNN-short-title.md`：
+
+```markdown
+# ADR-NNNN: 标题
+- Status: PROPOSED
+- Date: YYYY-MM-DD
+- Owners: OrzMC
+
+## Context
+问题背景、约束和目标。
+
+## Options
+候选方案及取舍。
+
+## Decision
+选择的方案；未决定时明确写出待决策。
+
+## Consequences
+正面影响、代价、风险和迁移影响。
+
+## Validation
+验证步骤、通过标准和证据链接。
+```
