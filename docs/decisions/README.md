@@ -5,7 +5,7 @@
 ## 当前讨论基线
 以下方向来自方案讨论，先作为设计基线，仍需用户评审后逐项记录为正式 ADR：
 - 单摄像机起步，预留多摄像机。
-- 独立 Spectator 客户端路线优先验证。
+- 摄像机实现路线尚未定案；当前优先验证 CameraOperator Paper 插件，能力不足再评估原版 Spectator / Fabric 客户端。
 - OBS 直接推 Bilibili / YouTube。
 - 控制平面与媒体平面分离。
 - Backend 是摄像机控制权唯一仲裁点。
