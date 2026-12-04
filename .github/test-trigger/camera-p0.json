@@ -1,0 +1,7 @@
+{
+  "purpose": "camera-p0-validation",
+  "stages": ["T0", "T1"],
+  "requested_by": "ChatGPT GitHub Connector",
+  "date": "2026-12-04",
+  "notes": "Isolated GitHub Actions test only. No production server, CameraOperator, OrzMCPlugin, or RealTime changes."
+}
