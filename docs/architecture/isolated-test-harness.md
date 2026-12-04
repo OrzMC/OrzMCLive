@@ -1,7 +1,7 @@
 # 隔离测试框架评估与 CI 方案
 
 更新日期：2026-12-04  
-状态：T0 PASS；T1 PASS（原版 `/spectate` 基线）；T2 SMOKE TEST PENDING（本地 JAR 哈希已核验，CI 下载与加载待实跑）
+状态：T0 PASS；T1 PASS（原版 `/spectate` 基线）；T2 BLOCKED（本地 JAR 哈希 PASS；GitHub Actions 官方下载端点返回 HTTP 403，需将 JAR 放入仓库测试夹具）
 
 ## 1. 目标
 
@@ -111,7 +111,7 @@ T1 已通过。T2 当前为 **BLOCKED**：尚未取得 CameraOperator 2.1.1 原�
 | 文档静态 CI | 文档结构、代码围栏、本地链接检查 | 已有历史成功记录 |
 | T0 Smoke Test | Actions Run #26、Paper/客户端日志、截图 artifact、版本清单 | PASS |
 | T1 第一人称 | Actions Run #26、截图 artifact 与人工视觉检查 | PASS（原版 `/spectate` 基线；不代表 CameraOperator 通过） |
-| T2 CameraOperator Smoke | 本地 JAR SHA-256 核验；官方端点下载校验；Paper 插件加载与命令 Smoke Test | PENDING（本地哈希 PASS，CI 待运行） |
+| T2 CameraOperator Smoke | 本地 JAR SHA-256 核验；仓库夹具校验；Paper 插件加载与命令 Smoke Test | BLOCKED（官方端点 HTTP 403；等待已核验 JAR 提交到夹具目录） |
 | T3 程序化控制 | 独立批准后定义 | NOT IN SCOPE |
 
 CI 绿色只证明当前自动化步骤完成，不自动代表第一人称画面验收通过。Run #26 已完成人工截图检查：目标转向后观察者视角同步；Shift 退出后移动目标，观察者不再跟随。此结论仅适用于原版 `/spectate`。
