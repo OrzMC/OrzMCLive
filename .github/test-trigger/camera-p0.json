@@ -1,8 +1,11 @@
 {
   "purpose": "camera-p0-validation",
-  "stages": ["T0", "T1"],
+  "stages": [
+    "T0",
+    "T1"
+  ],
   "requested_by": "ChatGPT GitHub Connector",
   "date": "2026-12-04",
-  "revision": "t1-landmark-9e727357",
-  "notes": "Isolated GitHub Actions test only. No production server, CameraOperator, OrzMCPlugin, or RealTime changes."
+  "revision": "t1-detach-check-97971779",
+  "notes": "Isolated GitHub Actions test only. T1 now captures observer view after Shift, moves target away, then captures observer again to verify detachment. No production server, CameraOperator, OrzMCPlugin, or RealTime changes."
 }
