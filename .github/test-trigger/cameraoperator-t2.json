@@ -1,0 +1,9 @@
+{
+  "purpose": "cameraoperator-t2-smoke",
+  "stages": [
+    "T2"
+  ],
+  "revision": "cameraoperator-2.1.1-sha256-gated",
+  "sha256": "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f",
+  "notes": "Isolated Paper 26.2 CI only. Download official SpigotMC CameraOperator 2.1.1 resource and require exact SHA-256 before plugin loading. No production server or other OrzMC repositories."
+}

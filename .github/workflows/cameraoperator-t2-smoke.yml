@@ -1,0 +1,68 @@
+name: CameraOperator T2 Smoke Test
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - design/camera-p0-validation-rebased
+    paths:
+      - '.github/test-trigger/cameraoperator-t2.json'
+
+permissions:
+  contents: read
+
+jobs:
+  cameraoperator-t2-smoke:
+    name: T2 - CameraOperator 2.1.1 Paper 26.2 smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download official CameraOperator release and verify checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p game-test/fixtures/cameraoperator
+          curl --fail --location --retry 2 --retry-delay 2 \
+            --user-agent "Mozilla/5.0 OrzMCLive-CI" \
+            "https://www.spigotmc.org/resources/cameraoperator.139440/download?version=655264" \
+            --output game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar
+          echo "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f  game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar" | sha256sum --check
+
+      - name: Run isolated Paper and vanilla client plugin smoke test
+        id: fukurou
+        uses: morinoparty/fukurou@d2834e454bd6541db83bb646465f3ef565b0675c
+        with:
+          accept-eula: "true"
+          minecraft-version: "26.2"
+          paper-channel: stable
+          java-version: "25"
+          scenario-file: game-test/scenarios/t2-cameraoperator-smoke.json
+          plugins-dir: game-test/fixtures/cameraoperator
+          plugins: "CameraOperator-Spigot-2.1.1.jar"
+          artifact-name: orzmc-live-cameraoperator-t2-paper-26.2
+          retention-days: 7
+
+      - name: Record T2 result
+        if: always()
+        env:
+          FUKUROU_RESULT: ${{ steps.fukurou.outputs.result }}
+          FUKUROU_SUMMARY: ${{ steps.fukurou.outputs.tests-summary }}
+          FUKUROU_ARTIFACT: ${{ steps.fukurou.outputs.artifact-name }}
+        run: |
+          {
+            echo "## CameraOperator T2 Smoke Test"
+            echo
+            echo "- Plugin: CameraOperator 2.1.1"
+            echo "- SHA-256 gate: 891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f"
+            echo "- Scope: plugin load, version command, non-OP/OP command path, client screenshots"
+            echo "- fukurou result: ${FUKUROU_RESULT:-unavailable}"
+            echo "- test summary: ${FUKUROU_SUMMARY:-unavailable}"
+            echo "- artifact: ${FUKUROU_ARTIFACT:-unavailable}"
+            echo "- Minecraft: 26.2 / Paper stable / Java 25"
+            echo "- Environment: ephemeral GitHub-hosted runner; no production connection"
+          } >> "$GITHUB_STEP_SUMMARY"

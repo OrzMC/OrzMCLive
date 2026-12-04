@@ -1,7 +1,7 @@
 # 隔离测试框架评估与 CI 方案
 
 更新日期：2026-12-04  
-状态：T0 PASS；T1 PASS（原版 `/spectate` 基线）；T2 BLOCKED（等待 CameraOperator 原始 JAR）
+状态：T0 PASS；T1 PASS（原版 `/spectate` 基线）；T2 SMOKE TEST PENDING（本地 JAR 哈希已核验，CI 下载与加载待实跑）
 
 ## 1. 目标
 
@@ -80,7 +80,7 @@ CI 可自动断言命令步骤、客户端运行、日志和截图文件存在�
 
 ### T2 — CameraOperator / 程序化控制
 
-T1 已通过。T2 当前为 **BLOCKED**：尚未取得 CameraOperator 2.1.1 原始 JAR。取得文件后必须先核对上游记录的 SHA-256 `891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f`；哈希不一致即停止，不安装。通过校验后，才在独立 Paper 26.2 + Java 25 runner 中测试插件启动、依赖、权限、命令、第一人称视角、固定机位、路径播放、玩家跟随和程序化控制。当前 T0/T1 工作流不下载插件，也不执行 CameraOperator 命令。
+T1 已通过。T2 当前为 **BLOCKED**：尚未取得 CameraOperator 2.1.1 原始 JAR。取得文件后必须先核对上游记录的 SHA-256 `891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f`；哈希不一致即停止，不安装。通过校验后，才在独立 Paper 26.2 + Java 25 runner 中测试插件启动、依赖、权限、命令、第一人称视角、固定机位、路径播放、玩家跟随和程序化控制。T0/T1 工作流不下载插件；CameraOperator 使用独立 T2 工作流和独立测试场景。
 
 ## 6. GitHub Actions 工作流约束
 
@@ -111,7 +111,7 @@ T1 已通过。T2 当前为 **BLOCKED**：尚未取得 CameraOperator 2.1.1 原�
 | 文档静态 CI | 文档结构、代码围栏、本地链接检查 | 已有历史成功记录 |
 | T0 Smoke Test | Actions Run #26、Paper/客户端日志、截图 artifact、版本清单 | PASS |
 | T1 第一人称 | Actions Run #26、截图 artifact 与人工视觉检查 | PASS（原版 `/spectate` 基线；不代表 CameraOperator 通过） |
-| T2 CameraOperator | 原始 JAR 哈希核验及独立插件集成测试 | BLOCKED：等待可信原始 JAR |
+| T2 CameraOperator Smoke | 本地 JAR SHA-256 核验；官方端点下载校验；Paper 插件加载与命令 Smoke Test | PENDING（本地哈希 PASS，CI 待运行） |
 | T3 程序化控制 | 独立批准后定义 | NOT IN SCOPE |
 
 CI 绿色只证明当前自动化步骤完成，不自动代表第一人称画面验收通过。Run #26 已完成人工截图检查：目标转向后观察者视角同步；Shift 退出后移动目标，观察者不再跟随。此结论仅适用于原版 `/spectate`。
