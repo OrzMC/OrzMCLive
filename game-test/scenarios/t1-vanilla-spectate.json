@@ -1,10 +1,6 @@
 {
   "name": "T1 vanilla first-person spectate",
-  "tags": [
-    "t1",
-    "spectate",
-    "camera"
-  ],
+  "tags": ["t1", "spectate", "camera"],
   "timeout": 600,
   "steps": [
     {
@@ -21,6 +17,17 @@
       "on": "server",
       "action": "command",
       "command": "gamemode spectator camera_test"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if entity @a[name=camera_test,gamemode=spectator] run say ORZMC_T1_SPECTATOR_MODE_CONFIRMED"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "ORZMC_T1_SPECTATOR_MODE_CONFIRMED",
+      "timeout": 10
     },
     {
       "on": "server",
@@ -47,6 +54,28 @@
       "command": "tp target_a 4.5 -60 0.5 90 0"
     },
     {
+      "on": "server",
+      "action": "command",
+      "command": "execute if entity @a[name=target_a] run say ORZMC_T1_TARGET_PRESENT_AFTER_MOVE"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "ORZMC_T1_TARGET_PRESENT_AFTER_MOVE",
+      "timeout": 10
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if entity @a[name=camera_test,gamemode=spectator] run say ORZMC_T1_OBSERVER_REMAINS_SPECTATOR"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "ORZMC_T1_OBSERVER_REMAINS_SPECTATOR",
+      "timeout": 10
+    },
+    {
       "action": "wait",
       "seconds": 3
     },
@@ -68,6 +97,11 @@
     {
       "action": "wait",
       "seconds": 2
+    },
+    {
+      "on": "camera_test",
+      "action": "assert_no_log",
+      "pattern": "(?i)(disconnected from server|internal exception|connection lost)"
     },
     {
       "on": "camera_test",
