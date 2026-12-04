@@ -2,6 +2,11 @@ name: Camera P0 Integration Test
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - design/camera-p0-validation-rebased
+    paths:
+      - '.github/test-trigger/camera-p0.json'
 
 permissions:
   contents: read
