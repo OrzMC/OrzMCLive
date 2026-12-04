@@ -1,0 +1,31 @@
+{
+  "name": "T0 dual-client smoke test",
+  "tags": ["t0", "infrastructure"],
+  "timeout": 600,
+  "steps": [
+    {
+      "on": "server",
+      "action": "command",
+      "command": "list"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "say ORZMC_LIVE_T0_COMMAND_CHANNEL_OK"
+    },
+    {
+      "action": "wait",
+      "seconds": 5
+    },
+    {
+      "on": "camera_test",
+      "action": "screenshot",
+      "name": "joined"
+    },
+    {
+      "on": "target_a",
+      "action": "screenshot",
+      "name": "joined"
+    }
+  ]
+}

@@ -28,6 +28,8 @@
 - [架构图源文件](docs/architecture/diagram.md)
 - [模块边界](docs/architecture/modules.md)
 - [摄像机技术路线评估](docs/architecture/camera-route-assessment.md)
+- [P0 摄像机核心能力验证方案](docs/architecture/camera-p0-validation.md)
+- [隔离测试框架与 CI 方案](docs/architecture/isolated-test-harness.md)
 - [技术验证清单](docs/architecture/technical-validation.md)
 - [决策记录](docs/decisions/README.md)
 - [安全与隐私](docs/security/security.md)

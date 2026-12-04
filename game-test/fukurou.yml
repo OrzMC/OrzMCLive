@@ -1,0 +1,6 @@
+scenarios:
+  - scenarios/*.json
+players:
+  - name: camera_test
+  - name: target_a
+isolation: fresh-server

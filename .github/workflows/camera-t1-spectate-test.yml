@@ -1,0 +1,51 @@
+name: Camera T1 Vanilla Spectate Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  t1-spectate-test:
+    name: T1 - Vanilla first-person spectate on Paper 26.2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run isolated T1 spectate scenario
+        id: fukurou
+        uses: morinoparty/fukurou@d2834e454bd6541db83bb646465f3ef565b0675c
+        with:
+          accept-eula: "true"
+          minecraft-version: "26.2"
+          paper-channel: stable
+          java-version: "25"
+          suite: game-test/fukurou.yml
+          tests: t1-vanilla-spectate
+          plugins: ""
+          artifact-name: orzmc-live-t1-paper-26.2
+          retention-days: 7
+
+      - name: Record T1 result
+        if: always()
+        env:
+          FUKUROU_RESULT: ${{ steps.fukurou.outputs.result }}
+          FUKUROU_SUMMARY: ${{ steps.fukurou.outputs.tests-summary }}
+          FUKUROU_ARTIFACT: ${{ steps.fukurou.outputs.artifact-name }}
+        run: |
+          {
+            echo "## Camera T1 Vanilla Spectate Test"
+            echo
+            echo "- Stage: T1 only (vanilla /spectate; no CameraOperator)"
+            echo "- fukurou result: ${FUKUROU_RESULT:-unavailable}"
+            echo "- test summary: ${FUKUROU_SUMMARY:-unavailable}"
+            echo "- artifact: ${FUKUROU_ARTIFACT:-unavailable}"
+            echo "- Minecraft: 26.2 / Paper stable / Java 25"
+            echo "- Environment: ephemeral GitHub-hosted runner; offline-mode clients"
+            echo "- Camera account: camera_test (non-operator)"
+          } >> "$GITHUB_STEP_SUMMARY"
