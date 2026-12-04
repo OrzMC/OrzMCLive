@@ -1,0 +1,64 @@
+{
+  "name": "T1 vanilla first-person spectate",
+  "tags": [
+    "t1",
+    "spectate",
+    "camera"
+  ],
+  "timeout": 600,
+  "steps": [
+    {
+      "on": "server",
+      "action": "command",
+      "command": "tp target_a 0.5 -60 0.5 0 0"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "tp camera_test 2.5 -60 0.5 0 0"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "gamemode spectator camera_test"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "spectate target_a camera_test"
+    },
+    {
+      "action": "wait",
+      "seconds": 3
+    },
+    {
+      "on": "target_a",
+      "action": "screenshot",
+      "name": "target-first-person"
+    },
+    {
+      "on": "camera_test",
+      "action": "screenshot",
+      "name": "observer-first-person"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "tp target_a 4.5 -60 0.5 90 0"
+    },
+    {
+      "action": "wait",
+      "seconds": 3
+    },
+    {
+      "on": "target_a",
+      "action": "screenshot",
+      "name": "target-after-move"
+    },
+    {
+      "on": "camera_test",
+      "action": "screenshot",
+      "name": "observer-after-move"
+    }
+  ]
+}
