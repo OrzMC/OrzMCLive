@@ -1,7 +1,7 @@
 # P0 摄像机核心能力验证方案
 
-更新日期：2026-12-03  
-状态：待隔离测试服执行（DESIGN ONLY）
+更新日期：2026-12-04  
+状态：T1 原版 `/spectate` 已通过；T2 CameraOperator 集成因原始 JAR 获取/校验未完成而 BLOCKED
 
 ## 目标与范围
 
@@ -89,7 +89,7 @@ P0 自动化测试框架采用候选方案 [隔离测试框架评估与 CI 方�
 2. T1：T0 通过后，再自动化执行本节 A 项步骤；第一人称画面必须由人工检查截图/录屏，不能仅凭 CI 绿色判定通过。
 3. T2：A 项通过并经用户确认后，才评估是否将测试框架扩展到 CameraOperator 和程序化控制。
 
-当前新建的 `Camera P0 Integration Test` 工作流仅覆盖 T0，不执行 `/spectate`，不安装 CameraOperator，也不连接生产环境。现有 Design Docs Validation 工作流只做 Markdown 与本地链接静态检查。
+当前 `Camera P0 Integration Test` 工作流已覆盖 T0 + T1 原版 `/spectate`，不安装 CameraOperator，也不连接生产环境。Run #26 已成功，且已人工检查截图，确认目标视角跟随与 Shift 退出后脱离目标。现有 Design Docs Validation 工作流只做 Markdown 与本地链接静态检查。T2 尚未启动：CameraOperator 2.1.1 的上游 GitHub 仓库没有可下载 JAR / GitHub Release，必须先从 Spigot 官方资源页取得原始 JAR，并校验 SHA-256 后，才能加入隔离测试。
 
 ## 结果记录模板
 
@@ -122,3 +122,22 @@ P0 自动化测试框架采用候选方案 [隔离测试框架评估与 CI 方�
 - Minecraft Wiki：[/spectate 命令](https://minecraft.wiki/w/Commands/spectate)
 - CameraOperator 2.1.1：[Spigot 资源页](https://www.spigotmc.org/resources/cameraoperator.139440/)
 - 上游记录：[acorik/MultiCamStreamMC](https://github.com/acorik/MultiCamStreamMC)
+
+
+## 2026-12-04 T1 结果与 T2 前置阻塞
+
+### T1：PASS（原版机制基线）
+
+- GitHub Actions Run #26：[47354165230](https://github.com/OrzMC/OrzMCLive/actions/runs/47354165230)。
+- Paper 26.2 / Java 25；隔离环境中的两个离线客户端均成功加入。
+- 目标玩家转向后，观察者画面与目标第一人称画面高度一致。
+- 观察者按 Shift 后，再将目标传送到远处；退出后的观察者截图保持独立视角，证明不再跟随目标。
+- 该 PASS 仅针对原版 `/spectate` 的观察/退出基线，不代表 CameraOperator 已通过。
+
+### T2：BLOCKED（等待可信二进制）
+
+- 候选：CameraOperator 2.1.1，Spigot 页面声明支持 Paper 26.2。
+- 上游记录的 SHA-256：`891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f`。
+- 上游 GitHub 仓库目前没有 JAR 文件或 GitHub Release；Spigot 页面提供官方 Download Now 入口。
+- 未取得并核验原始 JAR 前，不执行安装、不编写依赖该插件命令的自动化断言，也不从第三方镜像获取二进制。
+- 取得文件后先核对 SHA-256，再在独立 Paper 26.2 + Java 25 runner 上执行启动、权限、命令、镜头行为和卸载/恢复测试。
