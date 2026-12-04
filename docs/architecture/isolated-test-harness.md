@@ -1,13 +1,13 @@
 # 隔离测试框架评估与 CI 方案
 
-更新日期：2026-12-03  
-状态：T0 工作流已建立，首次运行待验证（DESIGN ONLY）
+更新日期：2026-12-04  
+状态：T0 PASS；T1 PASS（原版 `/spectate` 基线）；T2 BLOCKED（等待 CameraOperator 原始 JAR）
 
 ## 1. 目标
 
 为 OrzMC Live 摄像机 P0 验证建立可重复、可审计、与生产环境隔离的测试环境。GitHub Actions 启动临时 Paper 服务端和真实 Java 客户端、执行有限测试步骤、收集日志与截图。它不替代人工检查第一人称画面，也不构成生产部署流程。
 
-本方案只分三步：T0 验证测试基础设施；T1 验证原版 /spectate；T2 在用户确认后再评估 CameraOperator 和程序化控制。当前工作流只实现 T0。
+本方案分三步：T0 验证测试基础设施；T1 验证原版 `/spectate`；T2 在取得并校验 CameraOperator 原始 JAR 后验证插件与程序化控制。T0 + T1 已在隔离 GitHub Actions 中完成；T2 尚未开始。
 
 ## 2. 测试框架：fukurou
 
@@ -80,12 +80,12 @@ CI 可自动断言命令步骤、客户端运行、日志和截图文件存在�
 
 ### T2 — CameraOperator / 程序化控制
 
-只有 T1 通过且经用户确认后，才单独设计 B/C 测试。届时重新审查插件来源、JAR 校验值、依赖、权限和测试步骤。当前 T0 工作流不下载插件，也不执行任意命令。
+T1 已通过。T2 当前为 **BLOCKED**：尚未取得 CameraOperator 2.1.1 原始 JAR。取得文件后必须先核对上游记录的 SHA-256 `891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f`；哈希不一致即停止，不安装。通过校验后，才在独立 Paper 26.2 + Java 25 runner 中测试插件启动、依赖、权限、命令、第一人称视角、固定机位、路径播放、玩家跟随和程序化控制。当前 T0/T1 工作流不下载插件，也不执行 CameraOperator 命令。
 
 ## 6. GitHub Actions 工作流约束
 
 - 工作流：`.github/workflows/camera-p0-integration-test.yml`。
-- 触发：仅 `workflow_dispatch`，不自动运行于 PR 或 push。
+- 触发：`workflow_dispatch`；另允许专用分支 `design/camera-p0-validation-rebased` 上仅 `.github/test-trigger/camera-p0.json` 的 push 触发。该专用触发文件用于在无 workflow-dispatch connector 接口时启动已授权的隔离测试；不监听其他文件 push。
 - 权限：`contents: read`，无仓库写权限。
 - Runner：`ubuntu-24.04`；单 Job；设置超时。
 - Minecraft：26.2；Paper stable；Java 25。
@@ -109,12 +109,12 @@ CI 可自动断言命令步骤、客户端运行、日志和截图文件存在�
 | 阶段 | 验收证据 | 状态 |
 |---|---|---|
 | 文档静态 CI | 文档结构、代码围栏、本地链接检查 | 已有历史成功记录 |
-| T0 Smoke Test | Actions 结果、Paper/客户端日志、截图 artifact、版本清单 | 工作流已建立，待首次运行 |
-| T1 第一人称 | 可复现步骤、截图/录屏、权限核验、异常场景记录 | BLOCKED BY T0 |
-| T2 CameraOperator | 独立批准后定义 | NOT IN SCOPE |
+| T0 Smoke Test | Actions Run #26、Paper/客户端日志、截图 artifact、版本清单 | PASS |
+| T1 第一人称 | Actions Run #26、截图 artifact 与人工视觉检查 | PASS（原版 `/spectate` 基线；不代表 CameraOperator 通过） |
+| T2 CameraOperator | 原始 JAR 哈希核验及独立插件集成测试 | BLOCKED：等待可信原始 JAR |
 | T3 程序化控制 | 独立批准后定义 | NOT IN SCOPE |
 
-CI 绿色只证明当前自动化步骤完成，不自动代表第一人称画面验收通过。
+CI 绿色只证明当前自动化步骤完成，不自动代表第一人称画面验收通过。Run #26 已完成人工截图检查：目标转向后观察者视角同步；Shift 退出后移动目标，观察者不再跟随。此结论仅适用于原版 `/spectate`。
 
 ## 9. 参考
 
