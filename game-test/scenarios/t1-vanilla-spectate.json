@@ -1,6 +1,10 @@
 {
   "name": "T1 vanilla first-person spectate and sneak exit",
-  "tags": ["t1", "spectate", "camera"],
+  "tags": [
+    "t1",
+    "spectate",
+    "camera"
+  ],
   "timeout": 600,
   "steps": [
     {
@@ -112,6 +116,20 @@
       "on": "camera_test",
       "action": "screenshot",
       "name": "observer-after-sneak-exit"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "tp target_a 20 -60 20 0 0"
+    },
+    {
+      "action": "wait",
+      "seconds": 4
+    },
+    {
+      "on": "camera_test",
+      "action": "screenshot",
+      "name": "observer-after-sneak-exit-target-moved"
     }
   ]
 }
