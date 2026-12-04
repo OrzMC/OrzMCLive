@@ -3,6 +3,6 @@
   "stages": ["T0", "T1"],
   "requested_by": "ChatGPT GitHub Connector",
   "date": "2026-12-04",
-  "revision": "t1-assertions-2fed9c0b",
+  "revision": "t1-landmark-9e727357",
   "notes": "Isolated GitHub Actions test only. No production server, CameraOperator, OrzMCPlugin, or RealTime changes."
 }
