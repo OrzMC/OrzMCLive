@@ -59,6 +59,20 @@
       "on": "camera_test",
       "action": "screenshot",
       "name": "observer-after-move"
+    },
+    {
+      "on": "camera_test",
+      "action": "press_key",
+      "key": "Shift_L"
+    },
+    {
+      "action": "wait",
+      "seconds": 2
+    },
+    {
+      "on": "camera_test",
+      "action": "screenshot",
+      "name": "observer-after-sneak-exit"
     }
   ]
 }
