@@ -22,16 +22,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download official CameraOperator release and verify checksum
+      - name: Verify committed CameraOperator fixture checksum
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p game-test/fixtures/cameraoperator
-          curl --fail --location --retry 2 --retry-delay 2 \
-            --user-agent "Mozilla/5.0 OrzMCLive-CI" \
-            "https://www.spigotmc.org/resources/cameraoperator.139440/download?version=655264" \
-            --output game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar
-          echo "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f  game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar" | sha256sum --check
+          JAR="game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar"
+          if [ ! -s "$JAR" ]; then
+            echo "::error::CameraOperator JAR is not committed at $JAR. The official SpigotMC endpoint returned HTTP 403 from GitHub Actions; add the locally verified JAR to this fixture path, then push."
+            exit 2
+          fi
+          echo "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f  $JAR" | sha256sum --check
 
       - name: Run isolated Paper and vanilla client plugin smoke test
         id: fukurou
