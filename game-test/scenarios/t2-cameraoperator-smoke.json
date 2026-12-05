@@ -21,12 +21,22 @@
     {
       "on": "server",
       "action": "command",
+      "command": "fill -16 -61 -16 32 -61 32 minecraft:stone"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "fill 8 -59 14 9 -57 14 minecraft:red_concrete"
+    },
+    {
+      "on": "server",
+      "action": "command",
       "command": "version CameraOperator"
     },
     {
       "on": "server",
       "action": "command",
-      "command": "tp camera_test 8 70 8 0 0"
+      "command": "tp camera_test 8 -58 8 0 0"
     },
     {
       "on": "camera_test",
@@ -47,7 +57,7 @@
     {
       "on": "server",
       "action": "command",
-      "command": "tp camera_test 0 70 0 0 0"
+      "command": "tp camera_test 0 -58 0 90 0"
     },
     {
       "on": "camera_test",
@@ -102,7 +112,7 @@
     {
       "on": "server",
       "action": "command",
-      "command": "tp target_a 10 70 8 180 0"
+      "command": "tp target_a 10 -58 8 180 0"
     },
     {
       "on": "camera_test",
