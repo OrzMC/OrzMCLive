@@ -70,15 +70,23 @@ T2 已验证固定机位保存与列表、测试模式进入/退出及自身状�
 
 ## C. 程序化控制（P0）
 
-回答一个具体问题：OrzMC Live 的受信任控制组件能否在不暴露 RCON/控制台、不授予摄像机账号 OP 的情况下，调用 A、B 中通过验证的能力。
+### C1. CameraOperator 2.1.1 集成入口检查：未提供受支持的公开 API
 
-1. 检查是否提供公开 Java API、Bukkit Service、事件或受支持的集成入口。
-2. 若无公开 API，评估本地受信任桥接插件调用有限白名单命令的可行性。
-3. 禁止浏览器直接调用命令、任意命令字符串和公网 RCON。
-4. 对固定机位、路径播放、玩家跟随、停止/复位记录调用方式、结果反馈和异常状态。
-5. 重复调用、目标离线、参数无效、插件重启时验证状态恢复。
+对 JAR 进行类结构检查：
+- `CameraOperatorPlugin` 仅公开 `onEnable()` / `onDisable()`，session 与 data 字段均为 private，没有公开 getter、Bukkit Service 或 API 注册入口。
+- 虽然 `CameraSession`、`CameraData` 类本身为 public，但插件没有向外暴露实例，不能视为可用的集成 API。
+- `/cam` 命令处理器拒绝非 Player 的 CommandSender；`cameraoperator.admin` 权限默认 OP。因此 RCON/控制台不能直接执行 `/cam`，也不应通过任意命令字符串绕过权限边界。
 
-**通过标准：** 至少有一种可维护、受权限约束且有明确结果反馈的程序化调用方式。
+**结论：** 当前 JAR 没有可直接依赖的受支持程序化接口。后续需在不改动生产插件的前提下，评估独立受信任桥接/适配层，或向上游请求正式 API；不能把反射访问 private 字段作为稳定方案。
+
+### C2. 首版控制架构约束
+
+1. 原版 `/spectate` 用于目标第一人称 POV；CameraOperator 用于固定机位和滑轨。
+2. 摄像机操作者账号只授予 `cameraoperator.admin` 最小权限，不授予 OP；需先在隔离服验证该权限节点即可使用全部必要命令。
+3. 受信任桥接层只暴露固定命令白名单和结构化参数；不向浏览器暴露 RCON，也不允许任意命令字符串。
+4. 对目标离线、死亡/重生、跨维度、重复调用和插件重启验证停止/恢复行为。
+
+**通过标准：** 至少有一种可维护、受权限约束且有明确结果反馈的程序化调用方式。当前状态仍为 NOT IMPLEMENTED / NOT TESTED。
 
 ## 隔离测试执行约束
 
@@ -96,10 +104,13 @@ T2 已验证固定机位保存与列表、测试模式进入/退出及自身状�
 | T1 原版第一人称观察与退出 | PASS（人工检查截图） | [Run #26](https://github.com/OrzMC/OrzMCLive/actions/runs/47354165230) |
 | T2 JAR 校验、Paper 加载 | PASS | [Run #6](https://github.com/OrzMC/OrzMCLive/actions/runs/47493611418) |
 | T2 OP/非 OP 命令路径 | PASS（客户端截图和日志） | [Run #6](https://github.com/OrzMC/OrzMCLive/actions/runs/47493611418) |\n| T2 固定机位保存/列表、测试模式退出恢复 | PASS（自动化步骤与截图） | [Run #7](https://github.com/OrzMC/OrzMCLive/actions/runs/47496328324) |\n| T2 固定机位实际播放 | PASS（切换前后视角及红色标记物截图对照） | [Run #10](https://github.com/OrzMC/OrzMCLive/actions/runs/47497805551) |\n| T2 独立摄像机玩家分配/清除、操作者视角隐藏、目标状态恢复 | PASS（双客户端截图与恢复消息） | [Run #10](https://github.com/OrzMC/OrzMCLive/actions/runs/47497805551) |
-| CameraOperator 第一人称 POV | NOT TESTED | 待 A3 |
+| CameraOperator 第一人称 POV | 不支持（JAR 静态检查未发现原版 spectate 接口） | 使用原版 `/spectate` |
+| 原版第一人称 POV/退出 | PASS | [Run #26](https://github.com/OrzMC/OrzMCLive/actions/runs/47354165230) |
 | 固定机位播放 | PASS | [Run #10](https://github.com/OrzMC/OrzMCLive/actions/runs/47497805551) |\n| 滑轨插值播放 | PASS（8 秒路径的起点/中点/终点截图可见相对标记物移动） | [Run #13](https://github.com/OrzMC/OrzMCLive/actions/runs/47498947194) |
-| 独立摄像机玩家恢复/隐私隐藏 | PASS | [Run #10](https://github.com/OrzMC/OrzMCLive/actions/runs/47497805551) |\n| 玩家跟随/隐私退出 | NOT TESTED | 待 A3/B |
-| 程序化控制 | NOT TESTED | 待 C |
+| 独立摄像机玩家恢复/隐私隐藏 | PASS | [Run #10](https://github.com/OrzMC/OrzMCLive/actions/runs/47497805551) |\n| 原版玩家第一人称跟随/退出 | PASS | [Run #26](https://github.com/OrzMC/OrzMCLive/actions/runs/47354165230) |
+| CameraOperator live 玩家跟随 | 不提供（代码跟随操作者位移，不是目标玩家） | JAR 静态检查 |
+| CameraOperator 公开 API | NOT AVAILABLE（无 getter/Service；命令要求 Player） | JAR 静态检查 |
+| 程序化控制桥接 | NOT TESTED | 待 C2 |
 
 ## 资料
 
