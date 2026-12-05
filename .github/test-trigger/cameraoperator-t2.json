@@ -3,7 +3,7 @@
   "stages": [
     "T2"
   ],
-  "revision": "cameraoperator-2.1.1-disconnect-recovery-isolated-fresh-server-r18",
+  "revision": "cameraoperator-2.1.1-disconnect-recovery-isolated-fresh-server-r19",
   "sha256": "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f",
-  "notes": "Two isolated Paper tests: existing fixed-shot/slider/normal-clear/self-assignment smoke, then a fresh-server regression with distinct operator and target. The second test's log window begins after a server restart, so the post-kick restore-message assertion cannot match the earlier normal-clear message. Expected to fail while CameraOperator 2.1.1 disconnect recovery remains broken. No production server is touched."
+  "notes": "Two isolated Paper tests: fixed-shot/slider/normal-clear/self-assignment smoke, then a fresh-server operator-disconnect recovery regression using valid short Minecraft usernames. The second test's fresh client/server log window ensures the post-kick restore-message assertion cannot match the earlier normal-clear message. r18 was rejected during scenario validation because player names exceeded Minecraft's 16-character limit; r19 corrects the names. No production server is touched."
 }
