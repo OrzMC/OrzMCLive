@@ -3,7 +3,7 @@
   "stages": [
     "T2"
   ],
-  "revision": "cameraoperator-2.1.1-self-assignment-guard-r14",
+  "revision": "cameraoperator-2.1.1-operator-disconnect-restore-assert-r15",
   "sha256": "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f",
-  "notes": "Isolated Paper 26.2 only. Retains T2 checks and asserts CameraOperator rejects assigning the operator as their own camera player (Spanish message: operador y la cámara deben ser jugadores diferentes). This does not exercise camera-player onQuit cleanup or prove post-rejoin restoration. The distinct operator/camera-player disconnect defect remains tracked from Run #14."
+  "notes": "Isolated Paper 26.2 only. Retains fixed-shot, slider, normal-clear and self-assignment guard checks. Adds a post-kick wait_for_log assertion requiring a NEW camera-player restore message after operator disconnect; the assertion must not be satisfied by the earlier normal-clear message. Run #14 and Run #47507939394 indicate this recovery is currently broken, so a failing T2 result is expected until fixed. No production server is touched."
 }
