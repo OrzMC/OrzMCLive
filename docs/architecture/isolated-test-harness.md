@@ -1,7 +1,7 @@
 # 隔离测试框架评估与 CI 方案
 
 更新日期：2026-12-05  
-状态：T0 PASS；T1 PASS（原版 `/spectate` 第一人称基线）；T2 固定机位/滑轨播放、正常退出恢复 PASS；T2 操作者异常断线恢复 FAIL（摄像机玩家会滞留摄像机状态）；CameraOperator 第一人称 POV 不支持、公开 API 不可用；程序化桥接待设计
+状态：T0 PASS；T1 PASS（原版 `/spectate` 第一人称基线）；T2 固定机位/滑轨播放、正常退出恢复 PASS；T2 操作者异常断线恢复 FAIL（摄像机玩家会滞留摄像机状态）；Run #47517977843 暴露断线恢复日志断言误匹配旧消息，已移除该无效断言；CameraOperator 第一人称 POV 不支持、公开 API 不可用；程序化桥接待设计
 
 ## 1. 目标
 
@@ -86,3 +86,10 @@ fukurou 能启动 Paper、驱动多个 vanilla 客户端键盘输入、执行 RC
 - 不在日志、截图或 artifacts 中输出秘密信息。
 - 不修改 OrzMCPlugin、RealTime 或生产服务器。
 - 本文档只定义验证，不授权插件实现、Backend、Web、OBS 或生产部署。
+
+
+### Run #47517977843 — 恢复断言误匹配，截图再次确认断线后未恢复
+
+[Run #47517977843](https://github.com/OrzMC/OrzMCLive/actions/runs/47517977843) 的 fukurou `result.json` 为 1 passed、0 failed，但这不是恢复通过。第 65 步 `wait_for_log` 匹配的是当前测试窗口内任意先前日志，不是“第 64 步截图之后的新日志”。客户端日志时间线显示：正常 `/cam camera clear` 的恢复消息在 12:10:03；重新分配 `target_a` 在 12:10:05；`camera_test` 断线在 12:10:12；之后没有新的恢复消息。断线后截图仍无生命值/快捷栏 HUD，聊天区仍显示摄像机模式提示。故断线恢复仍 FAIL。
+
+**测试框架限制：** 当前 fukurou 固定版本的 `wait_for_log` 只按测试 reset 窗口匹配，不提供按步骤时间点设置日志游标的能力。为避免伪 PASS，已删除这条会匹配旧消息的断线恢复等待断言。后续以断线后截图及客户端/服务端日志人工核验，或先扩展 harness 的日志游标能力再恢复严格断言。
