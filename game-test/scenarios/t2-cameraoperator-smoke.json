@@ -224,6 +224,11 @@
       "text": "/cam list"
     },
     {
+      "on": "server",
+      "action": "command",
+      "command": "tp camera_test 25 -58 25 0 0"
+    },
+    {
       "on": "camera_test",
       "action": "chat",
       "text": "/cam camera target_a"
