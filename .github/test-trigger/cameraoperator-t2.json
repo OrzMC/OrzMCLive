@@ -3,7 +3,7 @@
   "stages": [
     "T2"
   ],
-  "revision": "cameraoperator-2.1.1-same-account-disconnect-r13",
+  "revision": "cameraoperator-2.1.1-self-assignment-guard-r14",
   "sha256": "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f",
-  "notes": "Isolated Paper 26.2 only. Retains existing T2 checks and adds a dedicated camera_self account assigned as both operator and camera player, then disconnects it. This exercises the camera-player onQuit cleanup path; because fukurou v2 does not reconnect kicked clients, it does NOT prove post-rejoin player state restoration."
+  "notes": "Isolated Paper 26.2 only. Retains T2 checks and asserts CameraOperator rejects assigning the operator as their own camera player (Spanish message: operador y la cámara deben ser jugadores diferentes). This does not exercise camera-player onQuit cleanup or prove post-rejoin restoration. The distinct operator/camera-player disconnect defect remains tracked from Run #14."
 }
