@@ -1,5 +1,5 @@
 {
-  "name": "T2 CameraOperator shots, slider, privacy, disconnect and self-assignment guard",
+  "name": "T2 CameraOperator shots, slider, privacy, self-assignment guard and operator-disconnect recovery assertion",
   "tags": [
     "t2",
     "cameraoperator",
@@ -300,25 +300,6 @@
       "timeout": 10
     },
     {
-      "on": "server",
-      "action": "command",
-      "command": "kick camera_test operator-disconnect-test"
-    },
-    {
-      "action": "wait",
-      "seconds": 2
-    },
-    {
-      "on": "target_a",
-      "action": "screenshot",
-      "name": "cameraoperator-camera-state-after-operator-disconnect"
-    },
-    {
-      "on": "camera_self",
-      "action": "chat",
-      "text": "/cam operator"
-    },
-    {
       "on": "camera_self",
       "action": "wait_for_log",
       "pattern": "(?i)modo operador activado",
@@ -353,6 +334,26 @@
       "on": "target_a",
       "action": "screenshot",
       "name": "cameraoperator-after-self-assignment-rejection"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "kick camera_test operator-disconnect-test"
+    },
+    {
+      "action": "wait",
+      "seconds": 2
+    },
+    {
+      "on": "target_a",
+      "action": "screenshot",
+      "name": "cameraoperator-camera-state-after-operator-disconnect"
+    },
+    {
+      "on": "target_a",
+      "action": "wait_for_log",
+      "pattern": "(?i)has salido del modo c.mara y se ha restaurado tu estado",
+      "timeout": 5
     }
   ]
 }
