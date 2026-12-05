@@ -1,7 +1,7 @@
 # P0 摄像机核心能力验证方案
 
 更新日期：2026-12-05  
-状态：T1 原版 `/spectate` 已通过；T2 插件加载、权限路径、固定机位保存/列表、测试模式退出恢复已通过；CameraOperator 实际固定机位播放、独立摄像机玩家恢复、第一人称 POV、路径播放、玩家跟随和程序化控制仍待验证
+状态：T1 原版 `/spectate` 已通过；T2 插件加载、权限路径、固定机位保存/列表、测试模式恢复、独立摄像机玩家分配/清除恢复已通过；CameraOperator 实际固定机位播放、第一人称 POV、路径播放、玩家跟随和程序化控制仍待验证
 
 ## 目标与范围
 
@@ -56,7 +56,7 @@ Java Edition `/spectate` 命令允许 Spectator 玩家观察实体；目标为�
 
 ## B. 预设镜头（P0）
 
-T2 已验证固定机位保存与列表、测试模式进入/退出及自身状态恢复；Run #7 截图显示测试模式 HUD 隐藏、退出后 HUD 恢复。但固定机位实际播放尚未得到可靠断言。独立摄像机玩家分配/清除恢复正在追加验证。下一阶段按最小风险顺序验证：
+T2 已验证固定机位保存与列表、测试模式进入/退出及自身状态恢复；Run #7 截图显示测试模式 HUD 隐藏、退出后 HUD 恢复。但固定机位实际播放尚未得到可靠断言。独立摄像机玩家分配/清除恢复已通过 Run #8；该流程确认 `/cam camera <player>` 将指定玩家变成独立摄像机，而不是目标 POV。下一阶段按最小风险顺序验证：
 
 1. 使用 OP 测试账号在测试世界中保存一个固定机位，确认名称、槽位和坐标/朝向。
 2. 用 `/cam list` 核对保存结果；重新进入项目或重启后检查持久化。
@@ -95,10 +95,10 @@ T2 已验证固定机位保存与列表、测试模式进入/退出及自身状�
 | T0 双客户端基础设施 | PASS | [Run #26](https://github.com/OrzMC/OrzMCLive/actions/runs/47354165230) |
 | T1 原版第一人称观察与退出 | PASS（人工检查截图） | [Run #26](https://github.com/OrzMC/OrzMCLive/actions/runs/47354165230) |
 | T2 JAR 校验、Paper 加载 | PASS | [Run #6](https://github.com/OrzMC/OrzMCLive/actions/runs/47493611418) |
-| T2 OP/非 OP 命令路径 | PASS（客户端截图和日志） | [Run #6](https://github.com/OrzMC/OrzMCLive/actions/runs/47493611418) |\n| T2 固定机位保存/列表、测试模式退出恢复 | PASS（自动化步骤与截图；不代表固定机位播放通过） | [Run #7](https://github.com/OrzMC/OrzMCLive/actions/runs/47496328324) |
+| T2 OP/非 OP 命令路径 | PASS（客户端截图和日志） | [Run #6](https://github.com/OrzMC/OrzMCLive/actions/runs/47493611418) |\n| T2 固定机位保存/列表、测试模式退出恢复 | PASS（自动化步骤与截图；不代表固定机位播放通过） | [Run #7](https://github.com/OrzMC/OrzMCLive/actions/runs/47496328324) |\n| T2 独立摄像机玩家分配/清除恢复 | PASS（目标客户端截图与恢复消息；隐身对其他玩家的可见性仍待专门断言） | [Run #8](https://github.com/OrzMC/OrzMCLive/actions/runs/47497043024) |
 | CameraOperator 第一人称 POV | NOT TESTED | 待 A3 |
 | 固定机位/滑轨播放 | PARTIAL（保存/列表通过；实际播放未证实） | 待 B |
-| 玩家跟随/隐私退出 | NOT TESTED | 待 A3/B |
+| 独立摄像机玩家恢复 | PASS | [Run #8](https://github.com/OrzMC/OrzMCLive/actions/runs/47497043024) |\n| 玩家跟随/隐私退出 | NOT TESTED | 待 A3/B |
 | 程序化控制 | NOT TESTED | 待 C |
 
 ## 资料
