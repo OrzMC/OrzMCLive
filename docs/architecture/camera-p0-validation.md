@@ -42,17 +42,14 @@ Java Edition `/spectate` 命令允许 Spectator 玩家观察实体；目标为�
 - 观察者按 Shift 后，目标再移动，观察者视角保持独立，确认已退出观察。
 - 该 PASS 只证明原版 `/spectate` 基线，不代表 CameraOperator 已通过。
 
-### A3. CameraOperator 观察能力：待测
+### A3. CameraOperator 第一人称观察：静态检查不支持；原版机制已通过
 
-下一步在独立测试服中确认插件自身能否满足第一人称观察要求，不能从命令名称或产品介绍推断：
+对 CameraOperator 2.1.1 JAR 的类与字节码进行检查：
+- `CameraSession` 的摄像机实现通过 `Player.teleport` 将独立摄像机玩家移动到固定点/滑轨路径；`assignCamera` 将指定玩家切换为 Spectator、隐身并从其他玩家视野隐藏。
+- JAR 中未发现 `setSpectatorTarget` 或调用原版 `/spectate` 的实现路径。因此不能把 CameraOperator 的独立摄像机玩家误认为目标第一人称 POV。
+- T1 已通过原版 `/spectate` 实测第一人称视角同步和 Shift 退出。首版可采用混合方案：原版 `/spectate` 负责玩家第一人称观察，CameraOperator 负责固定机位与滑轨预设镜头。
 
-1. 根据插件实际交互流程，建立摄像机操作者与摄像机玩家的关联。
-2. 让目标玩家移动、转向、跳跃，记录摄像机画面是否为真实第一人称同步，而不是第三人称跟随。
-3. 测试摄像机退出/停止后能否恢复自身视角。
-4. 覆盖目标死亡/重生、离线/重新加入、跨维度及距离变化。
-5. 若插件自身不能提供第一人称，单独记录是否可由受信任服务端桥接调用原版 `/spectate`；不得把普通摄像机账号提升为 OP。
-
-**通过标准：** 稳定呈现目标玩家第一人称视角；目标动作同步；可明确退出并恢复；异常情况下不残留错误观察状态。
+**结论：** CameraOperator 2.1.1 本身不具备已确认的目标第一人称观察能力；OrzMC Live 的第一人称要求可由 Paper 原版 `/spectate` 基线满足，但仍需在最终控制桥接中验证权限与异常恢复。
 
 ## B. 预设镜头（P0）
 
@@ -101,14 +98,15 @@ T2 已验证固定机位保存与列表、测试模式进入/退出及自身状�
 | 阶段 | 结果 | 证据 |
 |---|---|---|
 | T0 双客户端基础设施 | PASS | [Run #26](https://github.com/OrzMC/OrzMCLive/actions/runs/47354165230) |
-| T1 原版第一人称观察与退出 | PASS（人工检查截图） | [Run #26](https://github.com/OrzMC/OrzMCLive/actions/runs/47354165230) |
-| T2 JAR 校验、Paper 加载 | PASS | [Run #6](https://github.com/OrzMC/OrzMCLive/actions/runs/47493611418) |
-| T2 OP/非 OP 命令路径 | PASS（客户端截图和日志） | [Run #6](https://github.com/OrzMC/OrzMCLive/actions/runs/47493611418) |\n| T2 固定机位保存/列表、测试模式退出恢复 | PASS（自动化步骤与截图） | [Run #7](https://github.com/OrzMC/OrzMCLive/actions/runs/47496328324) |\n| T2 固定机位实际播放 | PASS（切换前后视角及红色标记物截图对照） | [Run #10](https://github.com/OrzMC/OrzMCLive/actions/runs/47497805551) |\n| T2 独立摄像机玩家分配/清除、操作者视角隐藏、目标状态恢复 | PASS（双客户端截图与恢复消息） | [Run #10](https://github.com/OrzMC/OrzMCLive/actions/runs/47497805551) |
+| T1 原版第一人称观察与 Shift 退出 | PASS（人工检查截图） | [Run #26](https://github.com/OrzMC/OrzMCLive/actions/runs/47354165230) |
+| T2 JAR 校验、Paper 加载、OP/非 OP 命令路径 | PASS | [Run #6](https://github.com/OrzMC/OrzMCLive/actions/runs/47493611418) |
+| T2 固定机位保存/列表、测试模式恢复 | PASS | [Run #7](https://github.com/OrzMC/OrzMCLive/actions/runs/47496328324) |
+| T2 固定机位播放 | PASS（红色标记物与镜头朝向对照） | [Run #10](https://github.com/OrzMC/OrzMCLive/actions/runs/47497805551) |
+| T2 独立摄像机玩家隐藏与状态恢复 | PASS（双客户端截图） | [Run #10](https://github.com/OrzMC/OrzMCLive/actions/runs/47497805551) |
+| T2 滑轨插值播放 | PASS（8 秒路径起点/中点/终点截图） | [Run #13](https://github.com/OrzMC/OrzMCLive/actions/runs/47498947194) |
 | CameraOperator 第一人称 POV | 不支持（JAR 静态检查未发现原版 spectate 接口） | 使用原版 `/spectate` |
-| 原版第一人称 POV/退出 | PASS | [Run #26](https://github.com/OrzMC/OrzMCLive/actions/runs/47354165230) |
-| 固定机位播放 | PASS | [Run #10](https://github.com/OrzMC/OrzMCLive/actions/runs/47497805551) |\n| 滑轨插值播放 | PASS（8 秒路径的起点/中点/终点截图可见相对标记物移动） | [Run #13](https://github.com/OrzMC/OrzMCLive/actions/runs/47498947194) |
-| 独立摄像机玩家恢复/隐私隐藏 | PASS | [Run #10](https://github.com/OrzMC/OrzMCLive/actions/runs/47497805551) |\n| 原版玩家第一人称跟随/退出 | PASS | [Run #26](https://github.com/OrzMC/OrzMCLive/actions/runs/47354165230) |
-| CameraOperator live 玩家跟随 | 不提供（代码跟随操作者位移，不是目标玩家） | JAR 静态检查 |
+| 原版玩家第一人称跟随/退出 | PASS | [Run #26](https://github.com/OrzMC/OrzMCLive/actions/runs/47354165230) |
+| CameraOperator live 玩家跟随 | 不提供（live 模式跟随操作者位移） | JAR 静态检查 |
 | CameraOperator 公开 API | NOT AVAILABLE（无 getter/Service；命令要求 Player） | JAR 静态检查 |
 | 程序化控制桥接 | NOT TESTED | 待 C2 |
 
