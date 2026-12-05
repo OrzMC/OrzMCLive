@@ -1,12 +1,13 @@
 {
-  "name": "T2 CameraOperator fixed shot, slider playback and camera privacy restore",
+  "name": "T2 CameraOperator fixed shot, slider, privacy and operator-disconnect recovery",
   "tags": [
     "t2",
     "cameraoperator",
     "fixed-shot",
     "slider",
     "camera-assignment",
-    "restore"
+    "restore",
+    "disconnect"
   ],
   "timeout": 600,
   "players": [
@@ -281,6 +282,31 @@
       "action": "wait_for_log",
       "pattern": "(?i)has salido del modo c.mara y se ha restaurado tu estado",
       "timeout": 10
+    },
+    {
+      "on": "camera_test",
+      "action": "chat",
+      "text": "/cam camera target_a"
+    },
+    {
+      "on": "target_a",
+      "action": "wait_for_log",
+      "pattern": "(?i)ahora eres la c.mara de emisi.n",
+      "timeout": 10
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "kick camera_test operator-disconnect-test"
+    },
+    {
+      "action": "wait",
+      "seconds": 2
+    },
+    {
+      "on": "target_a",
+      "action": "screenshot",
+      "name": "cameraoperator-camera-state-after-operator-disconnect"
     }
   ]
 }
