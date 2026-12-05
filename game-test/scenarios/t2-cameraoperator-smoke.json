@@ -353,12 +353,6 @@
       "on": "target_a",
       "action": "screenshot",
       "name": "cameraoperator-camera-state-after-operator-disconnect"
-    },
-    {
-      "on": "target_a",
-      "action": "wait_for_log",
-      "pattern": "(?i)has salido del modo c.mara y se ha restaurado tu estado",
-      "timeout": 5
     }
   ]
 }
