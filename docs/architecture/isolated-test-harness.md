@@ -1,7 +1,7 @@
 # 隔离测试框架评估与 CI 方案
 
 更新日期：2026-12-05  
-状态：T0 PASS；T1 PASS（原版 `/spectate` 第一人称基线）；T2 PASS（CameraOperator 2.1.1 加载、权限路径、固定机位/滑轨播放、摄像机玩家隐藏与恢复）；CameraOperator 第一人称 POV 不支持（JAR 静态检查），公开 API 不可用；程序化桥接待设计
+状态：T0 PASS；T1 PASS（原版 `/spectate` 第一人称基线）；T2 固定机位/滑轨播放、正常退出恢复 PASS；T2 操作者异常断线恢复 FAIL（摄像机玩家会滞留摄像机状态）；CameraOperator 第一人称 POV 不支持、公开 API 不可用；程序化桥接待设计
 
 ## 1. 目标
 
@@ -58,6 +58,10 @@ fukurou 能启动 Paper、驱动多个 vanilla 客户端键盘输入、执行 RC
 
 [Run #13](https://github.com/OrzMC/OrzMCLive/actions/runs/47498947194) 在隔离服中保存 8 秒滑轨路径，操作者离开路径后，由独立摄像机玩家执行 `/cam play smoke_slider`。人工检查起点、中点和终点截图：红/蓝标记物的相对位置随镜头移动而变化，确认路径插值运行并到达终点；`result.json` 为 1 passed、0 failed、0 error。
 
+### 操作者异常断线恢复测试：FAIL（Run #14）
+
+[Run #14](https://github.com/OrzMC/OrzMCLive/actions/runs/47499782372) 在摄像机玩家已分配的情况下强制断开操作者。目标客户端仍保持无 HUD 的摄像机状态，且没有收到恢复消息。字节码显示 `CameraListener.onQuit` 对摄像机玩家退出调用 `releaseCamera()`，对操作者退出仅调用 `clearOperator()`。这是生产使用阻断项，必须在使用前修复。
+
 ### JAR 集成能力静态检查
 
 - `CameraOperatorPlugin` 仅公开 `onEnable()` / `onDisable()`，没有公开 session/data getter 或 Bukkit Service。
@@ -67,9 +71,10 @@ fukurou 能启动 Paper、驱动多个 vanilla 客户端键盘输入、执行 RC
 
 ## 6. 后续阶段
 
-1. 验证固定机位/滑轨数据在 Paper 重启后的持久化。
-2. 验证最小权限 `cameraoperator.admin`，确保操作者账号无需 OP。
-3. 设计受信任控制桥接，验证目标死亡/离线/跨维度时的状态恢复。
+1. 修复并重新验证操作者异常断线时摄像机玩家的状态恢复。
+2. 验证固定机位/滑轨数据在 Paper 重启后的持久化。
+3. 验证最小权限 `cameraoperator.admin`，确保操作者账号无需 OP。
+4. 设计受信任控制桥接，验证目标死亡/离线/跨维度时的状态恢复。
 
 以上剩余事项继续在隔离服验证；不连接生产服。
 
