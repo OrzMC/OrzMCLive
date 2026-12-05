@@ -1,5 +1,5 @@
 {
-  "name": "T2 CameraOperator fixed shot, slider, privacy and operator-disconnect recovery",
+  "name": "T2 CameraOperator shots, slider, privacy, disconnect and same-account cleanup path",
   "tags": [
     "t2",
     "cameraoperator",
@@ -7,7 +7,9 @@
     "slider",
     "camera-assignment",
     "restore",
-    "disconnect"
+    "disconnect",
+    "same-account",
+    "camera-self-disconnect"
   ],
   "timeout": 600,
   "players": [
@@ -17,6 +19,10 @@
     },
     {
       "name": "target_a"
+    },
+    {
+      "name": "camera_self",
+      "op": true
     }
   ],
   "steps": [
@@ -307,6 +313,56 @@
       "on": "target_a",
       "action": "screenshot",
       "name": "cameraoperator-camera-state-after-operator-disconnect"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "tp camera_self 8 -58 8 0 0"
+    },
+    {
+      "on": "camera_self",
+      "action": "chat",
+      "text": "/cam operator"
+    },
+    {
+      "on": "camera_self",
+      "action": "wait_for_log",
+      "pattern": "(?i)modo operador activado",
+      "timeout": 10
+    },
+    {
+      "on": "camera_self",
+      "action": "chat",
+      "text": "/cam camera camera_self"
+    },
+    {
+      "on": "camera_self",
+      "action": "wait_for_log",
+      "pattern": "(?i)ahora eres la c.mara de emisi.n",
+      "timeout": 10
+    },
+    {
+      "action": "wait",
+      "seconds": 2
+    },
+    {
+      "on": "target_a",
+      "action": "screenshot",
+      "name": "cameraoperator-self-camera-hidden"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "kick camera_self same-account-camera-disconnect"
+    },
+    {
+      "action": "wait",
+      "seconds": 2
+    },
+    {
+      "on": "target_a",
+      "action": "screenshot",
+      "name": "cameraoperator-self-camera-after-disconnect"
     }
   ]
 }
