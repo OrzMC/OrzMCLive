@@ -3,7 +3,7 @@
   "stages": [
     "T2"
   ],
-  "revision": "cameraoperator-2.1.1-operator-disconnect-restore-assert-r15",
+  "revision": "cameraoperator-2.1.1-operator-disconnect-restore-assert-r16",
   "sha256": "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f",
-  "notes": "Isolated Paper 26.2 only. Retains fixed-shot, slider, normal-clear and self-assignment guard checks. Adds a post-kick wait_for_log assertion requiring a NEW camera-player restore message after operator disconnect; the assertion must not be satisfied by the earlier normal-clear message. Run #14 and Run #47507939394 indicate this recovery is currently broken, so a failing T2 result is expected until fixed. No production server is touched."
+  "notes": "Isolated Paper 26.2 only. Includes fixed-shot, slider, normal-clear, same-account rejection and post-operator-kick restore-message assertion. r15 failed early because the reordered scenario omitted the /cam operator chat command; r16 restores that command. The post-kick restore assertion is expected to fail while the known CameraOperator defect remains. No production server is touched."
 }
