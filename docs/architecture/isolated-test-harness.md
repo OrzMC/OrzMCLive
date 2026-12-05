@@ -1,7 +1,7 @@
 # 隔离测试框架评估与 CI 方案
 
 更新日期：2026-12-05  
-状态：T0 PASS；T1 PASS（原版 `/spectate` 基线）；T2 PASS（CameraOperator 2.1.1 加载、权限路径、固定机位保存/列表、测试模式退出恢复、独立摄像机玩家分配/清除恢复）；实际固定机位播放与第一人称 POV 仍在验证
+状态：T0 PASS；T1 PASS（原版 `/spectate` 第一人称基线）；T2 PASS（CameraOperator 2.1.1 加载、权限路径、固定机位保存/列表/播放、测试模式恢复、独立摄像机玩家隐藏与状态恢复）；滑轨播放与 CameraOperator 第一人称 POV 仍在验证
 
 ## 1. 目标
 
@@ -46,7 +46,7 @@ fukurou 能启动 Paper、驱动多个 vanilla 客户端键盘输入、执行 RC
 
 这只证明插件加载和权限/命令路径，不证明摄像机 POV、实际固定机位播放、路径播放、玩家跟随或程序化控制。
 
-### T2 扩展 — 固定机位保存与测试模式恢复：PASS（Run #7）\n\n[Run #7](https://github.com/OrzMC/OrzMCLive/actions/runs/47496328324) 的自动化步骤通过：保存 `smoke_fixed`、`/cam list`、进入测试模式、退出测试模式；退出日志明确报告玩家状态恢复。人工检查截图确认测试模式 HUD 隐藏，退出后 HUD/快捷栏恢复。由于选择镜头后的截图不能单独证明固定机位播放已生效，本轮不将实际播放标记为 PASS。\n\n### T2 扩展 — 独立摄像机玩家分配与恢复：PASS（Run #8）\n\n[Run #8](https://github.com/OrzMC/OrzMCLive/actions/runs/47497043024) 验证 `/cam operator`、`/cam camera target_a` 和 `/cam camera clear`。目标客户端截图显示：分配后进入无生命值/快捷栏 HUD 的摄像机视图；清除后收到状态恢复消息，生命值、快捷栏和手臂视图恢复。该命令指定的是独立摄像机玩家，不等于操作者观察目标第一人称 POV。当前测试尚未单独证明该摄像机玩家对其他在线玩家不可见。\n\n## 6. 后续阶段
+### T2 扩展 — 固定机位保存与测试模式恢复：PASS（Run #7）\n\n[Run #7](https://github.com/OrzMC/OrzMCLive/actions/runs/47496328324) 的自动化步骤通过：保存 `smoke_fixed`、`/cam list`、进入测试模式、退出测试模式；退出日志明确报告玩家状态恢复。人工检查截图确认测试模式 HUD 隐藏，退出后 HUD/快捷栏恢复。Run #10 增加了明确不同的初始视角和红色标记物：选择 `smoke_fixed` 后，截图出现红色标记物并切换到保存的镜头朝向，确认固定机位播放生效。\n\n### T2 扩展 — 独立摄像机玩家分配与恢复：PASS（Run #8）\n\n[Run #8](https://github.com/OrzMC/OrzMCLive/actions/runs/47497043024) 验证 `/cam operator`、`/cam camera target_a` 和 `/cam camera clear`。目标客户端截图显示：分配后进入无生命值/快捷栏 HUD 的摄像机视图；清除后收到状态恢复消息，生命值、快捷栏和手臂视图恢复。该命令指定的是独立摄像机玩家，不等于操作者观察目标第一人称 POV。Run #10 同时从操作者客户端截图确认 `target_a` 已从其画面隐藏；目标客户端则显示独立摄像机状态。清除后目标客户端恢复生命值、快捷栏和手臂视图。\n\n## 6. 后续阶段
 
 1. A3：CameraOperator 第一人称观察、退出和异常恢复。
 2. B：固定机位、滑轨、路径播放和玩家跟随。
