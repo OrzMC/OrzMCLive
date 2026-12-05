@@ -83,3 +83,27 @@ CameraOperator 2.1.1 可作为预设镜头原型，但尚未达到生产安全�
 `target_a` 客户端日志的事件顺序为：正常 clear 恢复消息 12:10:03；再次分配摄像机 12:10:05；操作者断线 12:10:12；断线后没有新的恢复消息。12:10:14 的截图仍无生命值/快捷栏 HUD，聊天记录仍显示“现在你是摄像机”的提示。该截图与日志再次确认异常恢复 FAIL。
 
 已从 T2 场景移除不可靠的恢复消息等待步骤。fukurou 当前版本不支持按步骤设置日志游标；在具备可靠的事件后日志匹配或结构化玩家状态断言之前，不将 T2 的整体 1 passed 作为恢复通过证据。
+
+## 9. Run #47519096721：fresh-server 断线恢复回归明确失败
+
+[Run #47519096721](https://github.com/OrzMC/OrzMCLive/actions/runs/47519096721) 使用独立 fresh-server session，测试账号为 cam_rec_op 与 cam_rec_target。两名玩家成功加入，操作者模式激活，cam_rec_target 成功分配为摄像机玩家。随后服务端踢出 cam_rec_op。
+
+断线后 cam_rec_target 在 8 秒内没有收到“已恢复状态”消息，恢复断言失败；失败截图显示生命值/快捷栏 HUD 仍未恢复。客户端日志时间线确认：12:26:48 cam_rec_target 收到进入摄像机模式消息，同一时刻 cam_rec_op 离开服务器；之后没有恢复消息。服务端日志也没有 CameraOperator 的 release/restore 记录。
+
+该次运行汇总为 2 个场景、1 passed、1 failed：
+- 普通 T2 smoke：PASS，固定机位、滑轨、正常 clear、自分配拒绝等既有断言通过。
+- 独立断线恢复：FAIL，已经完成分配并确实触发操作者退出，失败点是目标玩家未恢复。
+
+这是有效的缺陷复现，不是测试用户名、旧日志匹配或场景编排错误。Artifact 中保留了 result.json、两组客户端日志、服务端日志和失败截图。
+
+## 10. 最小恢复适配层：设计提案，未授权实现
+
+新增 [ADR-0003](../decisions/0003-cameraoperator-disconnect-recovery.md)，状态为 PROPOSED。推荐评审“自有 Paper 适配层包裹分配流程”的方案，但仓库仍遵循 design-only 约束，未添加插件/业务代码。
+
+方案关键边界：
+- 所有 camera-player 分配必须由适配层创建会话并先持久化状态快照；禁止绕过适配层直接执行裸 /cam camera。
+- 不反射 CameraOperator 私有字段，不依赖未公开 API。
+- 适配层维护自己的 session ledger，并对操作者退出、摄像机玩家退出、玩家重连、插件禁用和服务器关闭执行幂等恢复。
+- 只恢复由本适配层创建且仍处于活动状态的会话，防止误改其他插件或普通玩家状态。
+- 不给摄像机账号 OP，不开放公网 RCON，不暴露任意命令字符串。
+- 在用户批准实现并通过隔离恢复回归前，CameraOperator 独立 camera-player 模式仍禁止用于生产。
