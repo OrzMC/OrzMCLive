@@ -1,7 +1,7 @@
 # 隔离测试框架评估与 CI 方案
 
 更新日期：2026-12-05  
-状态：T0 PASS；T1 PASS（原版 `/spectate` 基线）；T2 PASS（CameraOperator 2.1.1 JAR 校验、Paper 26.2 加载、OP/非 OP 命令路径）；CameraOperator 镜头行为尚未验证
+状态：T0 PASS；T1 PASS（原版 `/spectate` 基线）；T2 PASS（CameraOperator 2.1.1 加载、权限路径、固定机位保存/列表、测试模式退出恢复）；实际固定机位播放与独立摄像机玩家恢复仍在验证
 
 ## 1. 目标
 
@@ -44,9 +44,9 @@ fukurou 能启动 Paper、驱动多个 vanilla 客户端键盘输入、执行 RC
 - OP 客户端执行 `/cam help`，收到插件帮助信息；截图确认包含固定镜头、滑轨、play、live、camera 等命令。
 - `result.json`：1 passed、0 failed、0 error；Artifact `orzmc-live-cameraoperator-t2-paper-26.2` 已上传。
 
-这只证明插件加载和权限/命令路径，不证明摄像机 POV、固定机位、路径播放、玩家跟随、隐私退出或程序化控制。
+这只证明插件加载和权限/命令路径，不证明摄像机 POV、实际固定机位播放、路径播放、玩家跟随或程序化控制。
 
-## 6. 后续阶段
+### T2 扩展 — 固定机位保存与测试模式恢复：PASS（Run #7）\n\n[Run #7](https://github.com/OrzMC/OrzMCLive/actions/runs/47496328324) 的自动化步骤通过：保存 `smoke_fixed`、`/cam list`、进入测试模式、退出测试模式；退出日志明确报告玩家状态恢复。人工检查截图确认测试模式 HUD 隐藏，退出后 HUD/快捷栏恢复。由于选择镜头后的截图不能单独证明固定机位播放已生效，本轮不将实际播放标记为 PASS。\n\n## 6. 后续阶段
 
 1. A3：CameraOperator 第一人称观察、退出和异常恢复。
 2. B：固定机位、滑轨、路径播放和玩家跟随。
