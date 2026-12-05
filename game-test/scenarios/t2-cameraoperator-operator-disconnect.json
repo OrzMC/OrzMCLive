@@ -38,7 +38,7 @@
     {
       "on": "cam_rec_op",
       "action": "chat",
-      "text": "/cam camera camera_recovery_target"
+      "text": "/cam camera cam_rec_target"
     },
     {
       "on": "cam_rec_target",
