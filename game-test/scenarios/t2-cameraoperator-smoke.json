@@ -1,8 +1,9 @@
 {
-  "name": "T2 CameraOperator camera assignment privacy and restore",
+  "name": "T2 CameraOperator fixed shot playback and camera privacy restore",
   "tags": [
     "t2",
     "cameraoperator",
+    "fixed-shot",
     "camera-assignment",
     "restore"
   ],
@@ -25,7 +26,7 @@
     {
       "on": "server",
       "action": "command",
-      "command": "tp camera_test 8 70 8"
+      "command": "tp camera_test 8 70 8 0 0"
     },
     {
       "on": "camera_test",
@@ -44,6 +45,11 @@
       "text": "/cam list"
     },
     {
+      "on": "server",
+      "action": "command",
+      "command": "tp camera_test 0 70 0 0 0"
+    },
+    {
       "on": "camera_test",
       "action": "chat",
       "text": "/cam test on"
@@ -53,6 +59,25 @@
       "action": "wait_for_log",
       "pattern": "(?i)modo test activado",
       "timeout": 10
+    },
+    {
+      "on": "camera_test",
+      "action": "screenshot",
+      "name": "cameraoperator-before-fixed-shot-selection"
+    },
+    {
+      "on": "camera_test",
+      "action": "chat",
+      "text": "smoke_fixed"
+    },
+    {
+      "action": "wait",
+      "seconds": 3
+    },
+    {
+      "on": "camera_test",
+      "action": "screenshot",
+      "name": "cameraoperator-fixed-shot-playing"
     },
     {
       "on": "camera_test",
@@ -66,9 +91,23 @@
       "timeout": 10
     },
     {
-      "on": "target_a",
+      "action": "wait",
+      "seconds": 2
+    },
+    {
+      "on": "camera_test",
       "action": "screenshot",
-      "name": "cameraoperator-target-before-assignment"
+      "name": "cameraoperator-test-mode-restored"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "tp target_a 10 70 8 180 0"
+    },
+    {
+      "on": "camera_test",
+      "action": "screenshot",
+      "name": "cameraoperator-operator-before-camera-assignment"
     },
     {
       "on": "camera_test",
@@ -95,6 +134,11 @@
     {
       "action": "wait",
       "seconds": 2
+    },
+    {
+      "on": "camera_test",
+      "action": "screenshot",
+      "name": "cameraoperator-assigned-camera-hidden-from-operator"
     },
     {
       "on": "target_a",
