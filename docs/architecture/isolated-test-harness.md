@@ -1,7 +1,7 @@
 # 隔离测试框架评估与 CI 方案
 
 更新日期：2026-12-05  
-状态：T0 PASS；T1 PASS（原版 `/spectate` 第一人称基线）；T2 PASS（CameraOperator 2.1.1 加载、权限路径、固定机位保存/列表/播放、8 秒滑轨插值、测试模式恢复、独立摄像机玩家隐藏与状态恢复）；CameraOperator 第一人称 POV、玩家跟随和程序化控制仍在验证
+状态：T0 PASS；T1 PASS（原版 `/spectate` 第一人称基线）；T2 PASS（CameraOperator 2.1.1 加载、权限路径、固定机位/滑轨播放、摄像机玩家隐藏与恢复）；CameraOperator 第一人称 POV 不支持（JAR 静态检查），公开 API 不可用；程序化桥接待设计
 
 ## 1. 目标
 
@@ -65,20 +65,13 @@ fukurou 能启动 Paper、驱动多个 vanilla 客户端键盘输入、执行 RC
 - `/cam` 命令只接受 Player CommandSender，且需要 `cameraoperator.admin`（默认 OP）；不能由 RCON/控制台直接调用。
 - 原版 `/spectate` 的第一人称 POV 已由 T1 验证，因此首版建议采用原版 POV + CameraOperator 预设镜头的混合方案。
 
-### JAR 集成能力静态检查
-
-- `CameraOperatorPlugin` 仅公开 `onEnable()` / `onDisable()`，没有公开 session/data getter 或 Bukkit Service。
-- JAR 中未发现 `setSpectatorTarget` 或原版 `/spectate` 调用；固定机位/滑轨由独立摄像机玩家 teleport 实现。
-- `/cam` 命令只接受 Player CommandSender，且需要 `cameraoperator.admin`（默认 OP）；不能由 RCON/控制台直接调用。
-- 原版 `/spectate` 的第一人称 POV 已由 T1 验证，因此首版建议采用原版 POV + CameraOperator 预设镜头的混合方案。
-
 ## 6. 后续阶段
 
 1. 验证固定机位/滑轨数据在 Paper 重启后的持久化。
 2. 验证最小权限 `cameraoperator.admin`，确保操作者账号无需 OP。
 3. 设计受信任控制桥接，验证目标死亡/离线/跨维度时的状态恢复。
 
-按 A → B → C 顺序推进。每个阶段都在隔离服验证，人工检查截图；不连接生产服。
+以上剩余事项继续在隔离服验证；不连接生产服。
 
 ## 7. 安全边界
 
