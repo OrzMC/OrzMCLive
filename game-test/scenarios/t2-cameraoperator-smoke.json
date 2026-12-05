@@ -210,7 +210,7 @@
     {
       "on": "camera_test",
       "action": "chat",
-      "text": "/cam slider end smoke_slider 4 2"
+      "text": "/cam slider end smoke_slider 8 2"
     },
     {
       "on": "camera_test",
@@ -255,7 +255,7 @@
     },
     {
       "action": "wait",
-      "seconds": 2
+      "seconds": 1
     },
     {
       "on": "target_a",
@@ -264,7 +264,7 @@
     },
     {
       "action": "wait",
-      "seconds": 3
+      "seconds": 6
     },
     {
       "on": "target_a",
