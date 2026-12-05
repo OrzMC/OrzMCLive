@@ -73,12 +73,20 @@ T2 已通过固定机位保存/列表/播放、8 秒滑轨插值、独立摄像�
 
 **结论：** 当前 JAR 没有可直接依赖的受支持程序化接口。后续需在不改动生产插件的前提下，评估独立受信任桥接/适配层，或向上游请求正式 API；不能把反射访问 private 字段作为稳定方案。
 
+### C1.1. 操作者异常断线恢复：FAIL（Run #14）
+
+[Run #14](https://github.com/OrzMC/OrzMCLive/actions/runs/47499782372) 在 `target_a` 已被分配为摄像机玩家时，强制断开操作者 `camera_test`。目标客户端没有收到状态恢复消息，截图仍无生命值/快捷栏 HUD，表明摄像机玩家仍处于 Spectator/摄像机状态。
+
+JAR 静态检查与运行结果一致：`CameraListener.onQuit` 对摄像机玩家断线调用 `releaseCamera()`，但对操作者断线只调用 `clearOperator()`，没有释放摄像机玩家。该问题会导致异常退出后目标玩家滞留在摄像机状态，是生产使用阻断项。
+
+**修复要求：** 操作者断线时必须释放摄像机玩家并恢复其进入摄像机前的状态；同时覆盖服务端崩溃/插件禁用时的安全恢复。当前没有修改外部插件或生产服务器。
+
 ### C2. 首版控制架构约束
 
 1. 原版 `/spectate` 用于目标第一人称 POV；CameraOperator 用于固定机位和滑轨。
 2. 摄像机操作者账号只授予 `cameraoperator.admin` 最小权限，不授予 OP；需先在隔离服验证该权限节点即可使用全部必要命令。
 3. 受信任桥接层只暴露固定命令白名单和结构化参数；不向浏览器暴露 RCON，也不允许任意命令字符串。
-4. 对目标离线、死亡/重生、跨维度、重复调用和插件重启验证停止/恢复行为。
+4. 先解决 Run #14 操作者断线后摄像机玩家无法恢复的问题，再对目标离线、死亡/重生、跨维度、重复调用和插件重启验证停止/恢复行为。
 
 **通过标准：** 至少有一种可维护、受权限约束且有明确结果反馈的程序化调用方式。当前状态仍为 NOT IMPLEMENTED / NOT TESTED。
 
@@ -105,6 +113,7 @@ T2 已通过固定机位保存/列表/播放、8 秒滑轨插值、独立摄像�
 | 原版玩家第一人称跟随/退出 | PASS | [Run #26](https://github.com/OrzMC/OrzMCLive/actions/runs/47354165230) |
 | CameraOperator live 玩家跟随 | 不提供（live 模式跟随操作者位移） | JAR 静态检查 |
 | CameraOperator 公开 API | NOT AVAILABLE（无 getter/Service；命令要求 Player） | JAR 静态检查 |
+| 操作者异常断线时摄像机玩家恢复 | FAIL（仍滞留摄像机模式） | [Run #14](https://github.com/OrzMC/OrzMCLive/actions/runs/47499782372) |
 | 程序化控制桥接 | NOT TESTED | 待 C2 |
 
 ## 资料
