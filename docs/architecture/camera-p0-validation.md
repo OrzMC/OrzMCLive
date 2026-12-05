@@ -1,7 +1,7 @@
 # P0 摄像机核心能力验证方案
 
 更新日期：2026-12-05  
-状态：T1 原版 `/spectate` 第一人称观察已通过；T2 插件加载、权限路径、固定机位保存/列表/播放、测试模式恢复、独立摄像机玩家分配/清除与对操作者隐藏已通过；CameraOperator 第一人称 POV、滑轨播放、玩家跟随和程序化控制仍待验证
+状态：T1 原版 `/spectate` 第一人称观察已通过；T2 插件加载、权限路径、固定机位保存/列表/播放、滑轨插值播放、测试模式恢复、独立摄像机玩家分配/清除与对操作者隐藏已通过；CameraOperator 第一人称 POV、玩家跟随和程序化控制仍待验证
 
 ## 目标与范围
 
@@ -97,7 +97,7 @@ T2 已验证固定机位保存与列表、测试模式进入/退出及自身状�
 | T2 JAR 校验、Paper 加载 | PASS | [Run #6](https://github.com/OrzMC/OrzMCLive/actions/runs/47493611418) |
 | T2 OP/非 OP 命令路径 | PASS（客户端截图和日志） | [Run #6](https://github.com/OrzMC/OrzMCLive/actions/runs/47493611418) |\n| T2 固定机位保存/列表、测试模式退出恢复 | PASS（自动化步骤与截图） | [Run #7](https://github.com/OrzMC/OrzMCLive/actions/runs/47496328324) |\n| T2 固定机位实际播放 | PASS（切换前后视角及红色标记物截图对照） | [Run #10](https://github.com/OrzMC/OrzMCLive/actions/runs/47497805551) |\n| T2 独立摄像机玩家分配/清除、操作者视角隐藏、目标状态恢复 | PASS（双客户端截图与恢复消息） | [Run #10](https://github.com/OrzMC/OrzMCLive/actions/runs/47497805551) |
 | CameraOperator 第一人称 POV | NOT TESTED | 待 A3 |
-| 固定机位播放 | PASS | [Run #10](https://github.com/OrzMC/OrzMCLive/actions/runs/47497805551) |\n| 滑轨播放 | NOT TESTED | 待 B |
+| 固定机位播放 | PASS | [Run #10](https://github.com/OrzMC/OrzMCLive/actions/runs/47497805551) |\n| 滑轨插值播放 | PASS（8 秒路径的起点/中点/终点截图可见相对标记物移动） | [Run #13](https://github.com/OrzMC/OrzMCLive/actions/runs/47498947194) |
 | 独立摄像机玩家恢复/隐私隐藏 | PASS | [Run #10](https://github.com/OrzMC/OrzMCLive/actions/runs/47497805551) |\n| 玩家跟随/隐私退出 | NOT TESTED | 待 A3/B |
 | 程序化控制 | NOT TESTED | 待 C |
 
