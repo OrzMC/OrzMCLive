@@ -1,5 +1,5 @@
 {
-  "name": "T2 CameraOperator shots, slider, privacy, disconnect and same-account cleanup path",
+  "name": "T2 CameraOperator shots, slider, privacy, disconnect and self-assignment guard",
   "tags": [
     "t2",
     "cameraoperator",
@@ -8,8 +8,7 @@
     "camera-assignment",
     "restore",
     "disconnect",
-    "same-account",
-    "camera-self-disconnect"
+    "self-assignment-rejected"
   ],
   "timeout": 600,
   "players": [
@@ -315,11 +314,6 @@
       "name": "cameraoperator-camera-state-after-operator-disconnect"
     },
     {
-      "on": "server",
-      "action": "command",
-      "command": "tp camera_self 8 -58 8 0 0"
-    },
-    {
       "on": "camera_self",
       "action": "chat",
       "text": "/cam operator"
@@ -338,22 +332,18 @@
     {
       "on": "camera_self",
       "action": "wait_for_log",
-      "pattern": "(?i)ahora eres la c.mara de emisi.n",
+      "pattern": "(?i)operador y la c.mara deben ser jugadores diferentes",
       "timeout": 10
     },
     {
-      "action": "wait",
-      "seconds": 2
-    },
-    {
-      "on": "target_a",
+      "on": "camera_self",
       "action": "screenshot",
-      "name": "cameraoperator-self-camera-hidden"
+      "name": "cameraoperator-self-assignment-rejected"
     },
     {
       "on": "server",
       "action": "command",
-      "command": "kick camera_self same-account-camera-disconnect"
+      "command": "kick camera_self self-assignment-guard-test"
     },
     {
       "action": "wait",
@@ -362,7 +352,7 @@
     {
       "on": "target_a",
       "action": "screenshot",
-      "name": "cameraoperator-self-camera-after-disconnect"
+      "name": "cameraoperator-after-self-assignment-rejection"
     }
   ]
 }
