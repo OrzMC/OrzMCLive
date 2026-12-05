@@ -301,6 +301,11 @@
     },
     {
       "on": "camera_self",
+      "action": "chat",
+      "text": "/cam operator"
+    },
+    {
+      "on": "camera_self",
       "action": "wait_for_log",
       "pattern": "(?i)modo operador activado",
       "timeout": 10
