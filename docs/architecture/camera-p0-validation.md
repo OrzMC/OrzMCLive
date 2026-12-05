@@ -1,7 +1,7 @@
 # P0 摄像机核心能力验证方案
 
 更新日期：2026-12-05  
-状态：原版 `/spectate` 第一人称观察 PASS；CameraOperator 固定机位/滑轨播放 PASS；CameraOperator 不提供目标 POV/目标跟随且无公开 API；操作者异常断线恢复 FAIL；首版安全边界与恢复适配层设计已记录，生产集成仍阻断
+状态：原版 `/spectate` 第一人称观察 PASS；CameraOperator 固定机位/滑轨播放 PASS；CameraOperator 不提供目标 POV/目标跟随且无公开 API；操作者异常断线恢复 FAIL；同账号 camera-player 分配被插件拒绝；生产集成仍阻断
 
 ## 目标与范围
 
@@ -126,3 +126,10 @@ JAR 静态检查与运行结果一致：`CameraListener.onQuit` 对摄像机玩�
 - [CameraOperator 2.1.1：Spigot 资源页](https://www.spigotmc.org/resources/cameraoperator.139440/)
 - [CameraOperator 上游仓库](https://github.com/acorik/MultiCamStreamMC)
 - [隔离测试框架评估与 CI 方案](isolated-test-harness.md)
+
+
+### C1.2. 同账号操作者/摄像机玩家分配：REJECTED（Run #15）
+
+[Run #15](https://github.com/OrzMC/OrzMCLive/actions/runs/47507183839) 验证 `/cam operator` 后执行 `/cam camera camera_self`，CameraOperator 返回“操作者和摄像机必须是不同玩家”。因此同账号方案不可用，测试未进入摄像机玩家断线清理步骤，也没有验证重连恢复。该场景已改为断言插件拒绝自分配；Run #15 的失败属于原测试预期错误，不是插件崩溃。
+
+**当前安全结论：** 不存在已验证可用的 CameraOperator 异常断线安全拓扑。Run #14 的独立 camera-player 卡在 Spectator/隐藏状态的问题仍是生产阻断项；不得将普通玩家或专用账号分配为 camera player，直至修复并通过隔离恢复回归。
