@@ -42,7 +42,9 @@ jobs:
           minecraft-version: "26.2"
           paper-channel: stable
           java-version: "25"
-          scenario-file: game-test/scenarios/t2-cameraoperator-smoke.json
+          scenario-file: |
+            game-test/scenarios/t2-cameraoperator-smoke.json
+            game-test/scenarios/t2-cameraoperator-operator-disconnect.json
           plugins-dir: game-test/fixtures/cameraoperator
           plugins: "CameraOperator-Spigot-2.1.1.jar"
           artifact-name: orzmc-live-cameraoperator-t2-paper-26.2
