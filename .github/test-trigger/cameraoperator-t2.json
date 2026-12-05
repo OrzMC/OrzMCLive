@@ -3,7 +3,7 @@
   "stages": [
     "T2"
   ],
-  "revision": "cameraoperator-2.1.1-operator-disconnect-cleanup-r12",
+  "revision": "cameraoperator-2.1.1-same-account-disconnect-r13",
   "sha256": "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f",
-  "notes": "Isolated Paper 26.2 only. Retains fixed-shot, slider, camera privacy and state-restore checks, then assigns target_a as camera and disconnects camera_test (operator) to inspect whether the camera player's spectator/invisible state is automatically restored. No production server or other OrzMC repositories."
+  "notes": "Isolated Paper 26.2 only. Retains existing T2 checks and adds a dedicated camera_self account assigned as both operator and camera player, then disconnects it. This exercises the camera-player onQuit cleanup path; because fukurou v2 does not reconnect kicked clients, it does NOT prove post-rejoin player state restoration."
 }
