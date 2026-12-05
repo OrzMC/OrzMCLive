@@ -3,7 +3,7 @@
   "stages": [
     "T2"
   ],
-  "revision": "cameraoperator-2.1.1-slider-path-isolated-r10",
+  "revision": "cameraoperator-2.1.1-slider-midpoint-r11",
   "sha256": "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f",
-  "notes": "Isolated Paper 26.2 only. Verifies fixed-shot playback, camera-player invisibility and restore, then records a 4-second slider path between red/blue markers. The operator is moved away from the path before playback so screenshots can clearly verify start, mid, and end positions. Not a target first-person POV test."
+  "notes": "Isolated Paper 26.2 only. Verifies fixed shot and camera-player privacy/restore; then runs an 8-second slider between red/blue markers with the operator moved away. Captures the start, a deliberately early midpoint, and the completed endpoint to visually verify interpolation. Not a target first-person POV test."
 }
