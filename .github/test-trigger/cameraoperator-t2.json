@@ -3,7 +3,7 @@
   "stages": [
     "T2"
   ],
-  "revision": "cameraoperator-2.1.1-smoke-rerun-2",
+  "revision": "cameraoperator-2.1.1-client-response-checks-r3",
   "sha256": "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f",
-  "notes": "Isolated Paper 26.2 CI only. JAR checksum passed and Paper enabled CameraOperator 2.1.1 in run #3. Re-run after correcting the wait_for_log assertion to match the observed enable log. No production server or other OrzMC repositories."
+  "notes": "Isolated Paper 26.2 only. The committed JAR checksum, plugin load, and /version CameraOperator 2.1.1 were confirmed in prior runs. fukurou server log matching cannot see plugin startup lines, so remove that assertion and verify non-OP permission denial plus OP /cam help response in client logs. No production server or other OrzMC repositories."
 }
