@@ -1,75 +1,20 @@
 {
   "name": "T2 CameraOperator load, command permission and alias smoke test",
-  "tags": [
-    "t2",
-    "cameraoperator",
-    "plugin-smoke"
-  ],
+  "tags": ["t2", "cameraoperator", "plugin-smoke"],
   "timeout": 600,
   "players": [
-    {
-      "name": "camera_test",
-      "op": true
-    },
-    {
-      "name": "target_a"
-    }
+    {"name": "camera_test", "op": true},
+    {"name": "target_a"}
   ],
   "steps": [
-    {
-      "on": "server",
-      "action": "command",
-      "command": "version CameraOperator"
-    },
-    {
-      "on": "server",
-      "action": "command",
-      "command": "deop camera_test"
-    },
-    {
-      "on": "camera_test",
-      "action": "chat",
-      "text": "/cam help"
-    },
-    {
-      "on": "camera_test",
-      "action": "wait_for_log",
-      "pattern": "(?i)permission",
-      "timeout": 10
-    },
-    {
-      "action": "wait",
-      "seconds": 2
-    },
-    {
-      "on": "camera_test",
-      "action": "screenshot",
-      "name": "cameraoperator-nonop-command"
-    },
-    {
-      "on": "server",
-      "action": "command",
-      "command": "op camera_test"
-    },
-    {
-      "on": "camera_test",
-      "action": "chat",
-      "text": "/cam help"
-    },
-    {
-      "on": "camera_test",
-      "action": "wait_for_log",
-      "pattern": "(?i)(cameraoperator|camera operator|commands|usage)",
-      "timeout": 10
-    },
-    {
-      "action": "wait",
-      "seconds": 2
-    },
-    {
-      "on": "camera_test",
-      "action": "screenshot",
-      "name": "cameraoperator-op-command"
-    }
+    {"on": "server", "action": "command", "command": "version CameraOperator"},
+    {"on": "target_a", "action": "chat", "text": "/cam help"},
+    {"on": "target_a", "action": "wait_for_log", "pattern": "(?i)unknown or incomplete command", "timeout": 10},
+    {"action": "wait", "seconds": 2},
+    {"on": "target_a", "action": "screenshot", "name": "cameraoperator-nonop-command"},
+    {"on": "camera_test", "action": "chat", "text": "/cam help"},
+    {"on": "camera_test", "action": "wait_for_log", "pattern": "(?i)CameraOperator 26\\.2", "timeout": 10},
+    {"action": "wait", "seconds": 2},
+    {"on": "camera_test", "action": "screenshot", "name": "cameraoperator-op-command"}
   ]
 }
