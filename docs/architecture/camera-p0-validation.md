@@ -1,7 +1,7 @@
 # P0 摄像机核心能力验证方案
 
 更新日期：2026-12-05  
-状态：原版 `/spectate` 第一人称观察 PASS；CameraOperator 固定机位/滑轨播放 PASS；CameraOperator 不提供目标 POV/目标跟随且无公开 API；操作者异常断线恢复 FAIL；程序化桥接待设计
+状态：原版 `/spectate` 第一人称观察 PASS；CameraOperator 固定机位/滑轨播放 PASS；CameraOperator 不提供目标 POV/目标跟随且无公开 API；操作者异常断线恢复 FAIL；首版安全边界与恢复适配层设计已记录，生产集成仍阻断
 
 ## 目标与范围
 
@@ -115,6 +115,10 @@ JAR 静态检查与运行结果一致：`CameraListener.onQuit` 对摄像机玩�
 | CameraOperator 公开 API | NOT AVAILABLE（无 getter/Service；命令要求 Player） | JAR 静态检查 |
 | 操作者异常断线时摄像机玩家恢复 | FAIL（仍滞留摄像机模式） | [Run #14](https://github.com/OrzMC/OrzMCLive/actions/runs/47499782372) |
 | 程序化控制桥接 | NOT TESTED | 待 C2 |
+
+## 安全设计
+
+异常恢复与首版临时安全拓扑见 [CameraOperator 异常恢复与首版安全边界](cameraoperator-recovery-design.md)。在恢复测试通过前，不允许把真实玩家分配为另一个操作者的摄像机玩家。
 
 ## 资料
 
