@@ -3,7 +3,7 @@
   "stages": [
     "T2"
   ],
-  "revision": "cameraoperator-2.1.1-disconnect-screenshot-evidence-r17",
+  "revision": "cameraoperator-2.1.1-disconnect-recovery-isolated-fresh-server-r18",
   "sha256": "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f",
-  "notes": "Isolated Paper 26.2 only. Includes fixed-shot, slider, normal-clear, same-account rejection and post-operator-disconnect screenshot evidence. r16's post-kick wait_for_log was a false positive because fukurou matches the entire current-test log window and reused the earlier normal-clear restore message. The stale assertion has been removed; recovery is assessed from post-disconnect screenshot and timestamped logs. No production server is touched."
+  "notes": "Two isolated Paper tests: existing fixed-shot/slider/normal-clear/self-assignment smoke, then a fresh-server regression with distinct operator and target. The second test's log window begins after a server restart, so the post-kick restore-message assertion cannot match the earlier normal-clear message. Expected to fail while CameraOperator 2.1.1 disconnect recovery remains broken. No production server is touched."
 }
