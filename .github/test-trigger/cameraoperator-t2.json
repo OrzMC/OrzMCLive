@@ -3,7 +3,7 @@
   "stages": [
     "T2"
   ],
-  "revision": "cameraoperator-2.1.1-operator-disconnect-restore-assert-r16",
+  "revision": "cameraoperator-2.1.1-disconnect-screenshot-evidence-r17",
   "sha256": "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f",
-  "notes": "Isolated Paper 26.2 only. Includes fixed-shot, slider, normal-clear, same-account rejection and post-operator-kick restore-message assertion. r15 failed early because the reordered scenario omitted the /cam operator chat command; r16 restores that command. The post-kick restore assertion is expected to fail while the known CameraOperator defect remains. No production server is touched."
+  "notes": "Isolated Paper 26.2 only. Includes fixed-shot, slider, normal-clear, same-account rejection and post-operator-disconnect screenshot evidence. r16's post-kick wait_for_log was a false positive because fukurou matches the entire current-test log window and reused the earlier normal-clear restore message. The stale assertion has been removed; recovery is assessed from post-disconnect screenshot and timestamped logs. No production server is touched."
 }
