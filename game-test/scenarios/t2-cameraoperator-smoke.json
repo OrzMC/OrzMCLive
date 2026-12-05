@@ -1,9 +1,10 @@
 {
-  "name": "T2 CameraOperator fixed shot playback and camera privacy restore",
+  "name": "T2 CameraOperator fixed shot, slider playback and camera privacy restore",
   "tags": [
     "t2",
     "cameraoperator",
     "fixed-shot",
+    "slider",
     "camera-assignment",
     "restore"
   ],
@@ -174,6 +175,107 @@
       "on": "target_a",
       "action": "screenshot",
       "name": "cameraoperator-target-restored"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "fill -6 -59 14 -5 -57 14 minecraft:red_concrete"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "fill 5 -59 14 6 -57 14 minecraft:blue_concrete"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "tp camera_test -5 -58 8 0 0"
+    },
+    {
+      "on": "camera_test",
+      "action": "chat",
+      "text": "/cam slider start smoke_slider"
+    },
+    {
+      "on": "camera_test",
+      "action": "wait_for_log",
+      "pattern": "(?i)smoke_slider",
+      "timeout": 10
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "tp camera_test 5 -58 8 0 0"
+    },
+    {
+      "on": "camera_test",
+      "action": "chat",
+      "text": "/cam slider end smoke_slider 4 2"
+    },
+    {
+      "on": "camera_test",
+      "action": "wait_for_log",
+      "pattern": "(?i)smoke_slider",
+      "timeout": 10
+    },
+    {
+      "on": "camera_test",
+      "action": "chat",
+      "text": "/cam list"
+    },
+    {
+      "on": "camera_test",
+      "action": "chat",
+      "text": "/cam camera target_a"
+    },
+    {
+      "on": "target_a",
+      "action": "wait_for_log",
+      "pattern": "(?i)ahora eres la c.mara de emisi.n",
+      "timeout": 10
+    },
+    {
+      "on": "camera_test",
+      "action": "chat",
+      "text": "/cam play smoke_slider"
+    },
+    {
+      "action": "wait",
+      "seconds": 0.5
+    },
+    {
+      "on": "target_a",
+      "action": "screenshot",
+      "name": "cameraoperator-slider-start"
+    },
+    {
+      "action": "wait",
+      "seconds": 2
+    },
+    {
+      "on": "target_a",
+      "action": "screenshot",
+      "name": "cameraoperator-slider-mid"
+    },
+    {
+      "action": "wait",
+      "seconds": 3
+    },
+    {
+      "on": "target_a",
+      "action": "screenshot",
+      "name": "cameraoperator-slider-end"
+    },
+    {
+      "on": "camera_test",
+      "action": "chat",
+      "text": "/cam camera clear"
+    },
+    {
+      "on": "target_a",
+      "action": "wait_for_log",
+      "pattern": "(?i)has salido del modo c.mara y se ha restaurado tu estado",
+      "timeout": 10
     }
   ]
 }
