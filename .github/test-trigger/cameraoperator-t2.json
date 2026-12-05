@@ -3,7 +3,7 @@
   "stages": [
     "T2"
   ],
-  "revision": "cameraoperator-2.1.1-fixed-shot-privacy-restore-r7",
+  "revision": "cameraoperator-2.1.1-fixed-shot-privacy-restore-r8",
   "sha256": "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f",
-  "notes": "Isolated Paper 26.2 only. Saves a fixed shot with explicit yaw/pitch, compares test-mode screenshots before and after selecting it, then verifies camera-player assignment hides a nearby target from the operator view and that clearing the assignment restores the target player's state. This is not a target first-person POV test. No production server or other OrzMC repositories."
+  "notes": "Isolated Paper 26.2 only. Creates a safe platform at the harness arena height, records a fixed shot with explicit yaw/pitch, compares the camera before/after selecting the shot, then verifies camera-player assignment hides a nearby target from the operator view and that clearing the assignment restores the target player's state. Not a target first-person POV test. No production server or other OrzMC repositories."
 }
