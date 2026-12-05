@@ -1,6 +1,6 @@
 {
-  "name": "T2 CameraOperator load, command permission and alias smoke test",
-  "tags": ["t2", "cameraoperator", "plugin-smoke"],
+  "name": "T2 CameraOperator fixed shot test mode and restore",
+  "tags": ["t2", "cameraoperator", "fixed-shot"],
   "timeout": 600,
   "players": [
     {"name": "camera_test", "op": true},
@@ -8,13 +8,19 @@
   ],
   "steps": [
     {"on": "server", "action": "command", "command": "version CameraOperator"},
-    {"on": "target_a", "action": "chat", "text": "/cam help"},
-    {"on": "target_a", "action": "wait_for_log", "pattern": "(?i)unknown or incomplete command", "timeout": 10},
+    {"on": "server", "action": "command", "command": "tp camera_test 8 70 8"},
+    {"on": "camera_test", "action": "chat", "text": "/cam add smoke_fixed 1"},
+    {"on": "camera_test", "action": "wait_for_log", "pattern": "(?i)smoke_fixed", "timeout": 10},
+    {"on": "camera_test", "action": "chat", "text": "/cam list"},
+    {"on": "server", "action": "command", "command": "tp camera_test 0 70 0"},
+    {"on": "camera_test", "action": "chat", "text": "/cam test on"},
+    {"on": "camera_test", "action": "wait_for_log", "pattern": "(?i)modo test activado", "timeout": 10},
+    {"on": "camera_test", "action": "chat", "text": "smoke_fixed"},
+    {"action": "wait", "seconds": 3},
+    {"on": "camera_test", "action": "screenshot", "name": "cameraoperator-fixed-shot-playing"},
+    {"on": "camera_test", "action": "chat", "text": "off"},
+    {"on": "camera_test", "action": "wait_for_log", "pattern": "(?i)modo test desactivado", "timeout": 10},
     {"action": "wait", "seconds": 2},
-    {"on": "target_a", "action": "screenshot", "name": "cameraoperator-nonop-command"},
-    {"on": "camera_test", "action": "chat", "text": "/cam help"},
-    {"on": "camera_test", "action": "wait_for_log", "pattern": "(?i)CameraOperator 26\\.2", "timeout": 10},
-    {"action": "wait", "seconds": 2},
-    {"on": "camera_test", "action": "screenshot", "name": "cameraoperator-op-command"}
+    {"on": "camera_test", "action": "screenshot", "name": "cameraoperator-test-mode-restored"}
   ]
 }
