@@ -1,7 +1,7 @@
 # 隔离测试框架评估与 CI 方案
 
 更新日期：2026-12-05  
-状态：T0 PASS；T1 PASS（原版 `/spectate` 基线）；T2 进行中（JAR 哈希校验 PASS；Paper 26.2 已加载 CameraOperator 2.1.1；首次 smoke 因错误的日志断言提前失败，已修正断言待重跑）
+状态：T0 PASS；T1 PASS（原版 `/spectate` 基线）；T2 进行中（JAR 哈希校验 PASS；Paper 26.2 已加载 CameraOperator 2.1.1；两次 smoke 暴露服务端日志断言不适用，现改为验证客户端实际收到的权限拒绝和帮助响应）
 
 ## 1. 目标
 
@@ -80,7 +80,7 @@ CI 可自动断言命令步骤、客户端运行、日志和截图文件存在�
 
 ### T2 — CameraOperator / 程序化控制
 
-T1 已通过。T2 使用独立 Paper 26.2 + Java 25 runner 和仓库内的 CameraOperator 2.1.1 原始 JAR。JAR SHA-256 `891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f` 已在 CI 中校验通过。首次运行确认 Paper 26.2 build 135 成功加载并启用插件，`/version CameraOperator` 返回 2.1.1；但场景随后等待了错误的日志模式（版本信息由命令返回，服务端实际启用日志格式为 `Enabling CameraOperator v2.1.1`），导致权限与客户端命令步骤被跳过。该失败属于测试断言错误，不是插件加载失败。已将等待模式修正为匹配实际启用日志，待重跑验证。当前尚未验证 OP/非 OP 命令路径，更未验证第一人称视角、固定机位、路径播放、玩家跟随或程序化控制。
+T1 已通过。T2 使用独立 Paper 26.2 + Java 25 runner 和仓库内的 CameraOperator 2.1.1 原始 JAR。JAR SHA-256 `891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f` 已在 CI 中校验通过。Run #3 和 Run #4 均确认 Paper 26.2 build 135 成功加载插件，`/version CameraOperator` 返回 2.1.1。两次运行都在服务端 `wait_for_log` 断言失败：该断言试图匹配插件启用信息，但 fukurou 的测试日志窗口不包含该启动阶段输出。该失败属于测试断言设计错误，不是插件加载失败。现已移除服务端启动日志等待，改为在客户端执行 `/cam help` 后，分别等待非 OP 的权限拒绝响应和 OP 的帮助响应，再保存截图。待新一轮隔离测试验证。当前尚未验证 OP/非 OP 命令路径，更未验证第一人称视角、固定机位、路径播放、玩家跟随或程序化控制。
 
 ## 6. GitHub Actions 工作流约束
 
@@ -111,7 +111,7 @@ T1 已通过。T2 使用独立 Paper 26.2 + Java 25 runner 和仓库内的 Camer
 | 文档静态 CI | 文档结构、代码围栏、本地链接检查 | 已有历史成功记录 |
 | T0 Smoke Test | Actions Run #26、Paper/客户端日志、截图 artifact、版本清单 | PASS |
 | T1 第一人称 | Actions Run #26、截图 artifact 与人工视觉检查 | PASS（原版 `/spectate` 基线；不代表 CameraOperator 通过） |
-| T2 CameraOperator Smoke | JAR SHA-256；Paper 26.2 插件加载；版本命令；OP/非 OP 命令截图 | IN PROGRESS（Run #3：哈希与插件加载 PASS；错误日志断言导致命令步骤跳过；已修正待重跑） |
+| T2 CameraOperator Smoke | JAR SHA-256；Paper 26.2 插件加载；版本命令；OP/非 OP 命令截图 | IN PROGRESS（Run #3/#4：哈希、插件加载、版本命令 PASS；启动日志断言不适用；现改为客户端响应断言，待重跑） |
 | T3 程序化控制 | 独立批准后定义 | NOT IN SCOPE |
 
 CI 绿色只证明当前自动化步骤完成，不自动代表第一人称画面验收通过。Run #26 已完成人工截图检查：目标转向后观察者视角同步；Shift 退出后移动目标，观察者不再跟随。此结论仅适用于原版 `/spectate`。
