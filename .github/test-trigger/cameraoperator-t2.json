@@ -1,7 +1,7 @@
 {
   "purpose": "cameraoperator-t2-smoke",
   "stages": ["T2"],
-  "revision": "cameraoperator-2.1.1-stable-op-nonop-clients-r4",
+  "revision": "cameraoperator-2.1.1-fixed-shot-test-mode-restore-r5",
   "sha256": "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f",
-  "notes": "Isolated Paper 26.2 only. Keep the OP test client OP from login; use the separate non-OP target client for permission denial. Do not deop/re-op mid-session because the client command tree remains stale. The non-OP assertion expects vanilla's 'Unknown or incomplete command'; the OP assertion expects CameraOperator 26.2 help output. No production server or other OrzMC repositories."
+  "notes": "Isolated Paper 26.2 only. T2 command smoke passed in Run #6. This iteration saves a fixed shot at a known test coordinate, checks /cam list, enters /cam test on, selects the shot via chat, captures the camera view, then sends off and captures restored state. No production server or other OrzMC repositories."
 }
