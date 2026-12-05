@@ -1,26 +1,125 @@
 {
-  "name": "T2 CameraOperator fixed shot test mode and restore",
-  "tags": ["t2", "cameraoperator", "fixed-shot"],
+  "name": "T2 CameraOperator camera assignment privacy and restore",
+  "tags": [
+    "t2",
+    "cameraoperator",
+    "camera-assignment",
+    "restore"
+  ],
   "timeout": 600,
   "players": [
-    {"name": "camera_test", "op": true},
-    {"name": "target_a"}
+    {
+      "name": "camera_test",
+      "op": true
+    },
+    {
+      "name": "target_a"
+    }
   ],
   "steps": [
-    {"on": "server", "action": "command", "command": "version CameraOperator"},
-    {"on": "server", "action": "command", "command": "tp camera_test 8 70 8"},
-    {"on": "camera_test", "action": "chat", "text": "/cam add smoke_fixed 1"},
-    {"on": "camera_test", "action": "wait_for_log", "pattern": "(?i)smoke_fixed", "timeout": 10},
-    {"on": "camera_test", "action": "chat", "text": "/cam list"},
-    {"on": "server", "action": "command", "command": "tp camera_test 0 70 0"},
-    {"on": "camera_test", "action": "chat", "text": "/cam test on"},
-    {"on": "camera_test", "action": "wait_for_log", "pattern": "(?i)modo test activado", "timeout": 10},
-    {"on": "camera_test", "action": "chat", "text": "smoke_fixed"},
-    {"action": "wait", "seconds": 3},
-    {"on": "camera_test", "action": "screenshot", "name": "cameraoperator-fixed-shot-playing"},
-    {"on": "camera_test", "action": "chat", "text": "off"},
-    {"on": "camera_test", "action": "wait_for_log", "pattern": "(?i)modo test desactivado", "timeout": 10},
-    {"action": "wait", "seconds": 2},
-    {"on": "camera_test", "action": "screenshot", "name": "cameraoperator-test-mode-restored"}
+    {
+      "on": "server",
+      "action": "command",
+      "command": "version CameraOperator"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "tp camera_test 8 70 8"
+    },
+    {
+      "on": "camera_test",
+      "action": "chat",
+      "text": "/cam add smoke_fixed 1"
+    },
+    {
+      "on": "camera_test",
+      "action": "wait_for_log",
+      "pattern": "(?i)smoke_fixed",
+      "timeout": 10
+    },
+    {
+      "on": "camera_test",
+      "action": "chat",
+      "text": "/cam list"
+    },
+    {
+      "on": "camera_test",
+      "action": "chat",
+      "text": "/cam test on"
+    },
+    {
+      "on": "camera_test",
+      "action": "wait_for_log",
+      "pattern": "(?i)modo test activado",
+      "timeout": 10
+    },
+    {
+      "on": "camera_test",
+      "action": "chat",
+      "text": "off"
+    },
+    {
+      "on": "camera_test",
+      "action": "wait_for_log",
+      "pattern": "(?i)modo test desactivado",
+      "timeout": 10
+    },
+    {
+      "on": "target_a",
+      "action": "screenshot",
+      "name": "cameraoperator-target-before-assignment"
+    },
+    {
+      "on": "camera_test",
+      "action": "chat",
+      "text": "/cam operator"
+    },
+    {
+      "on": "camera_test",
+      "action": "wait_for_log",
+      "pattern": "(?i)modo operador activado",
+      "timeout": 10
+    },
+    {
+      "on": "camera_test",
+      "action": "chat",
+      "text": "/cam camera target_a"
+    },
+    {
+      "on": "target_a",
+      "action": "wait_for_log",
+      "pattern": "(?i)ahora eres la c.mara de emisi.n",
+      "timeout": 10
+    },
+    {
+      "action": "wait",
+      "seconds": 2
+    },
+    {
+      "on": "target_a",
+      "action": "screenshot",
+      "name": "cameraoperator-target-assigned-as-camera"
+    },
+    {
+      "on": "camera_test",
+      "action": "chat",
+      "text": "/cam camera clear"
+    },
+    {
+      "on": "target_a",
+      "action": "wait_for_log",
+      "pattern": "(?i)has salido del modo c.mara y se ha restaurado tu estado",
+      "timeout": 10
+    },
+    {
+      "action": "wait",
+      "seconds": 2
+    },
+    {
+      "on": "target_a",
+      "action": "screenshot",
+      "name": "cameraoperator-target-restored"
+    }
   ]
 }
