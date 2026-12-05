@@ -3,7 +3,7 @@
   "stages": [
     "T2"
   ],
-  "revision": "cameraoperator-2.1.1-fixed-shot-slider-privacy-r9",
+  "revision": "cameraoperator-2.1.1-slider-path-isolated-r10",
   "sha256": "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f",
-  "notes": "Isolated Paper 26.2 only. Verifies fixed-shot playback using before/after views and a red marker; verifies camera-player invisibility to operator and state restore; then creates a 4-second slider path between known red/blue markers and captures start, mid, and end frames. Not a target first-person POV test. No production server or other OrzMC repositories."
+  "notes": "Isolated Paper 26.2 only. Verifies fixed-shot playback, camera-player invisibility and restore, then records a 4-second slider path between red/blue markers. The operator is moved away from the path before playback so screenshots can clearly verify start, mid, and end positions. Not a target first-person POV test."
 }
