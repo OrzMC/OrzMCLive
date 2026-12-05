@@ -11,37 +11,37 @@
   "timeout": 120,
   "players": [
     {
-      "name": "camera_recovery_operator",
+      "name": "cam_rec_op",
       "op": true
     },
     {
-      "name": "camera_recovery_target"
+      "name": "cam_rec_target"
     }
   ],
   "steps": [
     {
       "on": "server",
       "action": "command",
-      "command": "tp camera_recovery_target 10 -58 8 180 0"
+      "command": "tp cam_rec_target 10 -58 8 180 0"
     },
     {
-      "on": "camera_recovery_operator",
+      "on": "cam_rec_op",
       "action": "chat",
       "text": "/cam operator"
     },
     {
-      "on": "camera_recovery_operator",
+      "on": "cam_rec_op",
       "action": "wait_for_log",
       "pattern": "(?i)modo operador activado",
       "timeout": 10
     },
     {
-      "on": "camera_recovery_operator",
+      "on": "cam_rec_op",
       "action": "chat",
       "text": "/cam camera camera_recovery_target"
     },
     {
-      "on": "camera_recovery_target",
+      "on": "cam_rec_target",
       "action": "wait_for_log",
       "pattern": "(?i)ahora eres la c.mara de emisi.n",
       "timeout": 10
@@ -49,20 +49,20 @@
     {
       "on": "server",
       "action": "command",
-      "command": "kick camera_recovery_operator operator-disconnect-regression"
+      "command": "kick cam_rec_op operator-disconnect-regression"
     },
     {
       "action": "wait",
       "seconds": 2
     },
     {
-      "on": "camera_recovery_target",
+      "on": "cam_rec_target",
       "action": "wait_for_log",
       "pattern": "(?i)has salido del modo c.mara y se ha restaurado tu estado",
       "timeout": 8
     },
     {
-      "on": "camera_recovery_target",
+      "on": "cam_rec_target",
       "action": "screenshot",
       "name": "cameraoperator-target-after-operator-disconnect"
     }
