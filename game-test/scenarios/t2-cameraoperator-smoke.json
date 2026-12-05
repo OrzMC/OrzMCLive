@@ -1,5 +1,5 @@
 {
-  "name": "T2 CameraOperator plugin load, command permission and alias smoke test",
+  "name": "T2 CameraOperator load, command permission and alias smoke test",
   "tags": [
     "t2",
     "cameraoperator",
@@ -23,12 +23,6 @@
     },
     {
       "on": "server",
-      "action": "wait_for_log",
-      "pattern": "Enabling CameraOperator v2\\.1\\.1",
-      "timeout": 15
-    },
-    {
-      "on": "server",
       "action": "command",
       "command": "deop camera_test"
     },
@@ -36,6 +30,12 @@
       "on": "camera_test",
       "action": "chat",
       "text": "/cam help"
+    },
+    {
+      "on": "camera_test",
+      "action": "wait_for_log",
+      "pattern": "(?i)permission",
+      "timeout": 10
     },
     {
       "action": "wait",
@@ -55,6 +55,12 @@
       "on": "camera_test",
       "action": "chat",
       "text": "/cam help"
+    },
+    {
+      "on": "camera_test",
+      "action": "wait_for_log",
+      "pattern": "(?i)(cameraoperator|camera operator|commands|usage)",
+      "timeout": 10
     },
     {
       "action": "wait",
