@@ -24,7 +24,7 @@
     {
       "on": "server",
       "action": "wait_for_log",
-      "pattern": "CameraOperator.*2\\.1\\.1",
+      "pattern": "Enabling CameraOperator v2\\.1\\.1",
       "timeout": 15
     },
     {
