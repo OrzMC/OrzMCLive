@@ -142,6 +142,46 @@ final class PlayerSnapshot {
         }
     }
 
+    // --- verification ---------------------------------------------------------------------------------
+
+    /**
+     * Compares the live player against the stored snapshot and returns the names of the fields that do not
+     * match. Used so that a restore failure keeps the session pending instead of silently marking it RESTORED.
+     */
+    static List<String> verify(CameraRecoveryPlugin plugin, Player target, Map<String, Object> data) {
+        String session = String.valueOf(data.get("id"));
+        List<String> mismatches = new ArrayList<>();
+        GameMode expectedMode = gameModeOf(data.get("gameMode"));
+        if (expectedMode != null && target.getGameMode() != expectedMode) mismatches.add("gameMode");
+        if (target.isInvisible() != asBoolean(data.get("invisible"), false)) mismatches.add("invisible");
+        if (target.isInvulnerable() != asBoolean(data.get("invulnerable"), false)) mismatches.add("invulnerable");
+        if (target.getFoodLevel() != asInt(data.get("food"), 20)) mismatches.add("food");
+        if (target.getLevel() != asInt(data.get("level"), 0)) mismatches.add("level");
+        if (Math.abs(target.getHealth() - asDouble(data.get("health"), target.getHealth())) > 1.0E-6) {
+            mismatches.add("health");
+        }
+        Location expected = locationOf(plugin, session, data.get("location"));
+        if (expected != null) {
+            if (!expected.getWorld().equals(target.getWorld())) mismatches.add("world");
+            else if (expected.distanceSquared(target.getLocation()) > 0.05) mismatches.add("position");
+        }
+        if (mismatchBlob(data.get("inventory"), itemsBlob(target.getInventory().getContents()))) {
+            mismatches.add("inventory");
+        }
+        if (mismatchBlob(data.get("armor"), itemsBlob(target.getInventory().getArmorContents()))) {
+            mismatches.add("armor");
+        }
+        if (mismatchBlob(data.get("offhand"), itemBlob(target.getInventory().getItemInOffHand()))) {
+            mismatches.add("offhand");
+        }
+        return mismatches;
+    }
+
+    private static boolean mismatchBlob(Object stored, String actual) {
+        if (!(stored instanceof String blob)) return false;
+        return !blob.equals(actual);
+    }
+
     // --- persistence shapes ---------------------------------------------------------------------------
 
     private static Map<String, Object> location(Location location) {

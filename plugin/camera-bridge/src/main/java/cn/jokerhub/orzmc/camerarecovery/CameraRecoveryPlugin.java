@@ -11,6 +11,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Level;
@@ -198,6 +199,22 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
                 + " target=" + target.getUniqueId() + " reason=" + reason);
         try {
             PlayerSnapshot.restore(this, target, session);
+            List<String> mismatches = PlayerSnapshot.verify(this, target, session);
+            getLogger().info("CAMERA_RECOVERY_VERIFY session=" + session.get("id")
+                    + " reason=" + reason
+                    + " match=" + mismatches.isEmpty()
+                    + " gameMode=" + target.getGameMode()
+                    + " expectedGameMode=" + session.get("gameMode")
+                    + " world=" + target.getWorld().getName()
+                    + " pos=" + formatLocation(target.getLocation())
+                    + " invisible=" + target.isInvisible()
+                    + " health=" + target.getHealth()
+                    + " food=" + target.getFoodLevel()
+                    + " level=" + target.getLevel()
+                    + " mismatch=" + (mismatches.isEmpty() ? "none" : String.join(",", mismatches)));
+            if (!mismatches.isEmpty()) {
+                throw new IllegalStateException("post-restore verification failed: " + String.join(",", mismatches));
+            }
             session.put("phase", "RESTORED");
             session.put("restoredAt", System.currentTimeMillis());
             session.put("restoreReason", reason);
@@ -234,6 +251,10 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
             if (!"RESTORED".equals(session.get("phase"))) return session;
         }
         return null;
+    }
+
+    private static String formatLocation(org.bukkit.Location location) {
+        return String.format(java.util.Locale.ROOT, "%.2f,%.2f,%.2f", location.getX(), location.getY(), location.getZ());
     }
 
     private static Player playerOf(Object rawUuid) {
