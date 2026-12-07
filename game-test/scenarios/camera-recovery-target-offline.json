@@ -1,0 +1,30 @@
+{
+  "name": "Camera recovery P0 T4a: target disconnect keeps a durable RECOVERY_PENDING session and blocks a second session",
+  "tags": ["camera-recovery", "target-offline", "pending", "p0", "t4"],
+  "isolation": "fresh-server",
+  "timeout": 300,
+  "players": [
+    { "name": "cam_off_op", "op": true },
+    { "name": "cam_off_target" },
+    { "name": "cam_off_other" }
+  ],
+  "steps": [
+    { "on": "server", "action": "command", "command": "gamemode survival cam_off_target" },
+    { "on": "server", "action": "command", "command": "tp cam_off_target 10 -60 8 180 0" },
+    { "action": "wait", "seconds": 2 },
+
+    { "on": "cam_off_op", "action": "chat", "text": "/camera-recovery start cam_off_target" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_START session=", "timeout": 15 },
+    { "on": "cam_off_target", "action": "wait_for_log", "pattern": "(?i)ahora eres la c.mara de emisi.n", "timeout": 15 },
+
+    { "on": "server", "action": "command", "command": "kick cam_off_target target-disconnect-regression" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_TARGET_OFFLINE session=.*phase=RECOVERY_PENDING", "timeout": 15 },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_LEDGER_SAVED.*phase=RECOVERY_PENDING", "timeout": 15 },
+
+    { "on": "cam_off_op", "action": "chat", "text": "/camera-recovery status" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_STATUS.*phase=RECOVERY_PENDING.*sessions=1", "timeout": 10 },
+
+    { "on": "cam_off_op", "action": "chat", "text": "/camera-recovery start cam_off_other" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_START_REJECTED.*activeSession=.*RECOVERY_PENDING", "timeout": 10 }
+  ]
+}

@@ -20,10 +20,10 @@ permissions:
   contents: read
 
 jobs:
-  build-and-paper-regression:
-    name: Build and isolated Paper 26.2 recovery regression
+  build-and-unit-tests:
+    name: Compile, ledger regression tests and package
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,19 +43,81 @@ jobs:
           test -s "$JAR"
           echo "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f  $JAR" | sha256sum --check
 
-      - name: Compile and package adapter
+      - name: Compile and run ledger regression tests
         working-directory: plugin/camera-bridge
         run: mvn --batch-mode --no-transfer-progress clean verify
+
+      - name: Record unit test evidence
+        if: always()
+        working-directory: plugin/camera-bridge
+        run: |
+          set -euo pipefail
+          {
+            echo "## Camera recovery adapter — build and unit tests"
+            echo
+            echo "- Java: 25 (Temurin)"
+            echo "- Paper API: 26.2.build.129-stable"
+            for report in target/surefire-reports/*.txt; do
+              [ -f "$report" ] || continue
+              echo "- $(basename "$report" .txt): $(grep -E 'Tests run' "$report" | head -1)"
+            done
+            echo "- Offline scope: ledger YAML round-trip and operator/target lookup only; no server is started"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish adapter jar for the Paper jobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: orzmc-camera-recovery-plugin
+          path: plugin/camera-bridge/target/OrzMCCameraRecovery.jar
+          if-no-files-found: error
+          retention-days: 7
+
+  paper-regression:
+    name: Paper 26.2 ${{ matrix.scenario }}
+    needs: build-and-unit-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario:
+          - camera-recovery-operator-disconnect
+          - camera-recovery-operator-clear
+          - camera-recovery-target-offline
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Download adapter jar
+        uses: actions/download-artifact@v4
+        with:
+          name: orzmc-camera-recovery-plugin
+          path: plugin/camera-bridge/target
+
+      - name: Verify CameraOperator fixture checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR="game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar"
+          test -s "$JAR"
+          echo "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f  $JAR" | sha256sum --check
 
       - name: Assemble isolated plugin directory
         shell: bash
         run: |
           set -euo pipefail
+          test -s plugin/camera-bridge/target/OrzMCCameraRecovery.jar
           mkdir -p "$RUNNER_TEMP/camera-recovery-plugins"
           cp game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar "$RUNNER_TEMP/camera-recovery-plugins/"
           cp plugin/camera-bridge/target/OrzMCCameraRecovery.jar "$RUNNER_TEMP/camera-recovery-plugins/"
 
-      - name: Run fresh Paper 26.2 recovery regression
+      - name: Run isolated Paper 26.2 scenario
         id: fukurou
         uses: morinoparty/fukurou@d2834e454bd6541db83bb646465f3ef565b0675c
         with:
@@ -63,29 +125,32 @@ jobs:
           minecraft-version: "26.2"
           paper-channel: stable
           java-version: "25"
-          scenario-file: game-test/scenarios/camera-recovery-operator-disconnect.json
+          scenario-file: game-test/scenarios/${{ matrix.scenario }}.json
           plugins-dir: ${{ runner.temp }}/camera-recovery-plugins
           plugins: |
             CameraOperator-Spigot-2.1.1.jar
             OrzMCCameraRecovery.jar
-          artifact-name: orzmc-camera-recovery-paper-26.2
+          artifact-name: orzmc-${{ matrix.scenario }}-paper-26.2
           retention-days: 7
 
       - name: Record recovery test summary
         if: always()
         env:
+          SCENARIO: ${{ matrix.scenario }}
           RESULT: ${{ steps.fukurou.outputs.result }}
           SUMMARY: ${{ steps.fukurou.outputs.tests-summary }}
+          FAILED: ${{ steps.fukurou.outputs.failed-tests }}
           ARTIFACT: ${{ steps.fukurou.outputs.artifact-name }}
         run: |
           {
-            echo "## Camera recovery adapter"
+            echo "## Camera recovery adapter — $SCENARIO"
             echo
             echo "- Paper: 26.2 stable / Java 25"
             echo "- CameraOperator: 2.1.1 (checksum verified)"
-            echo "- Scenario: operator disconnect -> target state restoration"
+            echo "- Scenario: game-test/scenarios/$SCENARIO.json"
             echo "- Result: ${RESULT:-unavailable}"
             echo "- Tests: ${SUMMARY:-unavailable}"
+            echo "- Failed: ${FAILED:-none}"
             echo "- Artifact: ${ARTIFACT:-unavailable}"
             echo "- Environment: ephemeral GitHub-hosted Paper server; no production connection"
           } >> "$GITHUB_STEP_SUMMARY"

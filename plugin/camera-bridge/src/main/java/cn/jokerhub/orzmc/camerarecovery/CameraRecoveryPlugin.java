@@ -16,6 +16,8 @@ import java.util.UUID;
 import java.util.logging.Level;
 
 public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
+    private static final String PERMISSION = "orzmc.camera.manage";
+
     private CameraSessionStore store;
 
     @Override
@@ -30,13 +32,16 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
         getLogger().info("CameraOperator dependency ready: " + cameraOperator.getDescription().getVersion());
         getServer().getPluginManager().registerEvents(this, this);
         // Only interrupted sessions are queued. A completed session must stay terminal.
+        int queued = 0;
         for (Map<String, Object> session : store.sessions()) {
-            if (!"RESTORED".equals(session.get("phase"))) {
-                session.put("phase", "RECOVERY_PENDING");
-                store.save(session);
-            }
+            if ("RESTORED".equals(session.get("phase"))) continue;
+            session.put("phase", "RECOVERY_PENDING");
+            store.save(session);
+            queued++;
         }
-        getLogger().info("Camera recovery adapter enabled; interrupted sessions queued for recovery.");
+        getLogger().info("Camera recovery adapter enabled; interrupted sessions queued for recovery: " + queued
+                + " ledger=" + store.file().getAbsolutePath()
+                + " sessions=" + store.sessions().size());
     }
 
     @Override
@@ -44,7 +49,7 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
         if (store == null) return;
         for (Map<String, Object> session : store.sessions()) {
             if ("RESTORED".equals(session.get("phase"))) continue;
-            Player target = Bukkit.getPlayer(UUID.fromString((String) session.get("target")));
+            Player target = playerOf(session.get("target"));
             if (target != null) restore(target, session, "plugin-disable");
             else {
                 session.put("phase", "RECOVERY_PENDING");
@@ -59,12 +64,17 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
             sender.sendMessage("This command must be run by an authorized player.");
             return true;
         }
-        if (!operator.hasPermission("orzmc.camera.manage")) {
+        if (!operator.hasPermission(PERMISSION)) {
             operator.sendMessage("You do not have permission.");
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("status")) {
             Map<String, Object> session = store.byOperator(operator.getUniqueId());
+            getLogger().info("CAMERA_RECOVERY_STATUS operator=" + operator.getUniqueId()
+                    + " session=" + (session == null ? "none" : session.get("id"))
+                    + " phase=" + (session == null ? "none" : session.get("phase"))
+                    + " target=" + (session == null ? "none" : session.get("target"))
+                    + " sessions=" + store.sessions().size());
             operator.sendMessage(session == null ? "No active recovery session." :
                     "Camera session " + session.get("id") + " phase=" + session.get("phase"));
             return true;
@@ -75,8 +85,8 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
                 operator.sendMessage("No active recovery session.");
                 return true;
             }
-            Bukkit.dispatchCommand(operator, "cam camera clear");
-            Player target = Bukkit.getPlayer(UUID.fromString((String) session.get("target")));
+            releaseUpstream(operator, session, "operator-clear");
+            Player target = playerOf(session.get("target"));
             if (target != null) restore(target, session, "operator-clear");
             else {
                 session.put("phase", "RECOVERY_PENDING");
@@ -96,6 +106,17 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
             }
             if (store.byOperator(operator.getUniqueId()) != null || store.byTarget(target.getUniqueId()) != null) {
                 operator.sendMessage("Operator or target already belongs to a recovery session.");
+                return true;
+            }
+            // CameraOperator 2.1.1 keeps a single global operator/camera pair, so the adapter must never run
+            // two concurrent sessions: a second assignment would silently release the first camera player.
+            Map<String, Object> active = activeSession();
+            if (active != null) {
+                getLogger().warning("CAMERA_RECOVERY_START_REJECTED operator=" + operator.getUniqueId()
+                        + " target=" + target.getUniqueId()
+                        + " activeSession=" + active.get("id") + "/" + active.get("phase"));
+                operator.sendMessage("Another camera recovery session is still " + active.get("phase")
+                        + "; finish or clear it first.");
                 return true;
             }
             Map<String, Object> session = PlayerSnapshot.capture(operator, target);
@@ -119,6 +140,9 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
             }
             session.put("phase", "ACTIVE");
             store.save(session);
+            getLogger().info("CAMERA_RECOVERY_START session=" + session.get("id")
+                    + " operator=" + session.get("operator")
+                    + " target=" + session.get("target"));
             operator.sendMessage("Recovery session started: " + session.get("id"));
             return true;
         }
@@ -131,9 +155,13 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
         UUID departed = event.getPlayer().getUniqueId();
         getLogger().info("CAMERA_RECOVERY_QUIT player=" + departed + " name=" + event.getPlayer().getName());
         Map<String, Object> operated = store.byOperator(departed);
-        getLogger().info("CAMERA_RECOVERY_QUIT_LOOKUP player=" + departed + " operatorSession=" + (operated == null ? "none" : operated.get("id") + "/" + operated.get("phase")));
+        getLogger().info("CAMERA_RECOVERY_QUIT_LOOKUP player=" + departed
+                + " operatorSession=" + (operated == null ? "none" : operated.get("id") + "/" + operated.get("phase"))
+                + " ledgerSessions=" + store.sessions().size());
         if (operated != null) {
-            Player target = Bukkit.getPlayer(UUID.fromString((String) operated.get("target")));
+            // Ask CameraOperator to release its own camera assignment while the operator is still connected.
+            releaseUpstream(event.getPlayer(), operated, "operator-quit");
+            Player target = playerOf(operated.get("target"));
             getLogger().info("CAMERA_RECOVERY_QUIT_TARGET session=" + operated.get("id") + " online=" + (target != null));
             if (target != null) restore(target, operated, "operator-quit");
             else {
@@ -145,6 +173,8 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
         if (targeted != null) {
             targeted.put("phase", "RECOVERY_PENDING");
             store.save(targeted);
+            getLogger().info("CAMERA_RECOVERY_TARGET_OFFLINE session=" + targeted.get("id")
+                    + " target=" + departed + " phase=RECOVERY_PENDING");
         }
     }
 
@@ -159,7 +189,13 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
     }
 
     private void restore(Player target, Map<String, Object> session, String reason) {
-        if ("RESTORED".equals(session.get("phase"))) return;
+        if ("RESTORED".equals(session.get("phase"))) {
+            getLogger().info("CAMERA_RECOVERY_RESTORE_SKIPPED session=" + session.get("id")
+                    + " reason=already-restored trigger=" + reason);
+            return;
+        }
+        getLogger().info("CAMERA_RECOVERY_RESTORE_START session=" + session.get("id")
+                + " target=" + target.getUniqueId() + " reason=" + reason);
         try {
             PlayerSnapshot.restore(this, target, session);
             session.put("phase", "RESTORED");
@@ -172,7 +208,40 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
         } catch (RuntimeException exception) {
             session.put("phase", "RECOVERY_PENDING");
             store.save(session);
-            getLogger().log(Level.SEVERE, "Camera target restore failed; session retained for retry.", exception);
+            getLogger().log(Level.SEVERE, "Camera target restore failed; session retained for retry."
+                    + " session=" + session.get("id") + " reason=" + reason, exception);
+        }
+    }
+
+    /**
+     * Releases CameraOperator's own camera assignment through its documented command path. CameraOperator
+     * 2.1.1 only clears the operator on operator quit, so without this call the camera player stays assigned
+     * (spectator mode, hidden from everyone) until a later assignment happens to release it.
+     */
+    private void releaseUpstream(Player operator, Map<String, Object> session, String reason) {
+        boolean dispatched = false;
+        try {
+            dispatched = Bukkit.dispatchCommand(operator, "cam camera clear");
+        } catch (RuntimeException exception) {
+            getLogger().log(Level.SEVERE, "CameraOperator release dispatch failed session=" + session.get("id"), exception);
+        }
+        getLogger().info("CAMERA_RECOVERY_RELEASE_DISPATCH session=" + session.get("id")
+                + " reason=" + reason + " dispatched=" + dispatched);
+    }
+
+    private Map<String, Object> activeSession() {
+        for (Map<String, Object> session : store.sessions()) {
+            if (!"RESTORED".equals(session.get("phase"))) return session;
+        }
+        return null;
+    }
+
+    private static Player playerOf(Object rawUuid) {
+        if (rawUuid == null) return null;
+        try {
+            return Bukkit.getPlayer(UUID.fromString(String.valueOf(rawUuid).trim()));
+        } catch (IllegalArgumentException exception) {
+            return null;
         }
     }
 }

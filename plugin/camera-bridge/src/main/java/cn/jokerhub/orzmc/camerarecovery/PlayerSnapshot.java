@@ -5,23 +5,42 @@ import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
+/**
+ * Captures and restores the camera player's own player state.
+ *
+ * <p>{@link #capture} stores only primitives, lists and Base64 item blobs, so the ledger always deserializes
+ * without touching the world or item registries. A missing world or an unreadable item can therefore never
+ * break ledger loading; it only degrades a single restore field.
+ *
+ * <p>{@link #restore} still accepts the earlier object-shaped values ({@link Location}, {@link Vector},
+ * {@code ItemStack[]}) so that rows written by older adapter builds stay recoverable.
+ */
 final class PlayerSnapshot {
+    static final int SCHEMA_VERSION = 2;
+
     private PlayerSnapshot() {}
 
     static Map<String, Object> capture(Player operator, Player target) {
-        Map<String, Object> data = new HashMap<>();
-        data.put("location", target.getLocation().clone());
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("snapshotVersion", SCHEMA_VERSION);
+        data.put("location", location(target.getLocation()));
         data.put("gameMode", target.getGameMode().name());
         data.put("allowFlight", target.getAllowFlight());
         data.put("flying", target.isFlying());
@@ -38,11 +57,12 @@ final class PlayerSnapshot {
         data.put("totalExperience", target.getTotalExperience());
         data.put("fireTicks", target.getFireTicks());
         data.put("fallDistance", target.getFallDistance());
-        data.put("velocity", target.getVelocity().clone());
+        Vector velocity = target.getVelocity();
+        data.put("velocity", vector(velocity));
         PlayerInventory inventory = target.getInventory();
-        data.put("inventory", inventory.getContents());
-        data.put("armor", inventory.getArmorContents());
-        data.put("offhand", inventory.getItemInOffHand());
+        data.put("inventory", itemsBlob(inventory.getContents()));
+        data.put("armor", itemsBlob(inventory.getArmorContents()));
+        data.put("offhand", itemBlob(inventory.getItemInOffHand()));
         List<Map<String, Object>> effects = new ArrayList<>();
         for (PotionEffect effect : target.getActivePotionEffects()) {
             Map<String, Object> row = new HashMap<>();
@@ -58,50 +78,63 @@ final class PlayerSnapshot {
         return data;
     }
 
-    @SuppressWarnings("unchecked")
     static void restore(CameraRecoveryPlugin plugin, Player target, Map<String, Object> data) {
-        Location saved = (Location) data.get("location");
-        World world = saved.getWorld() == null ? null : Bukkit.getWorld(saved.getWorld().getUID());
-        if (world != null) {
-            saved.setWorld(world);
+        String session = String.valueOf(data.get("id"));
+        Location saved = locationOf(plugin, session, data.get("location"));
+        if (saved != null) {
             target.teleport(saved);
         }
-        target.setGameMode(GameMode.valueOf((String) data.get("gameMode")));
-        target.setAllowFlight((Boolean) data.get("allowFlight"));
+        GameMode gameMode = gameModeOf(data.get("gameMode"));
+        if (gameMode != null) target.setGameMode(gameMode);
+        target.setAllowFlight(asBoolean(data.get("allowFlight"), false));
         target.setFlying(false);
-        target.setInvulnerable((Boolean) data.get("invulnerable"));
-        target.setCollidable((Boolean) data.get("collidable"));
-        target.setGravity((Boolean) data.get("gravity"));
-        target.setInvisible((Boolean) data.get("invisible"));
-        target.setFoodLevel((Integer) data.get("food"));
-        target.setSaturation(((Number) data.get("saturation")).floatValue());
-        target.setExhaustion(((Number) data.get("exhaustion")).floatValue());
-        target.setLevel((Integer) data.get("level"));
-        target.setExp(((Number) data.get("exp")).floatValue());
-        target.setTotalExperience((Integer) data.get("totalExperience"));
-        target.setFireTicks((Integer) data.get("fireTicks"));
-        target.setFallDistance(((Number) data.get("fallDistance")).floatValue());
-        target.setVelocity((Vector) data.get("velocity"));
+        target.setInvulnerable(asBoolean(data.get("invulnerable"), false));
+        target.setCollidable(asBoolean(data.get("collidable"), true));
+        target.setGravity(asBoolean(data.get("gravity"), true));
+        target.setInvisible(asBoolean(data.get("invisible"), false));
+        target.setFoodLevel(asInt(data.get("food"), 20));
+        target.setSaturation((float) asDouble(data.get("saturation"), 5.0));
+        target.setExhaustion((float) asDouble(data.get("exhaustion"), 0.0));
+        target.setLevel(asInt(data.get("level"), 0));
+        target.setExp((float) asDouble(data.get("exp"), 0.0));
+        target.setTotalExperience(asInt(data.get("totalExperience"), 0));
+        target.setFireTicks(asInt(data.get("fireTicks"), 0));
+        target.setFallDistance((float) asDouble(data.get("fallDistance"), 0.0));
+        Vector velocity = vectorOf(data.get("velocity"));
+        if (velocity != null) target.setVelocity(velocity);
+
         PlayerInventory inventory = target.getInventory();
-        inventory.setContents((org.bukkit.inventory.ItemStack[]) data.get("inventory"));
-        inventory.setArmorContents((org.bukkit.inventory.ItemStack[]) data.get("armor"));
-        inventory.setItemInOffHand((org.bukkit.inventory.ItemStack) data.get("offhand"));
+        ItemStack[] contents = itemsOf(plugin, session, "inventory", data.get("inventory"));
+        ItemStack[] armor = itemsOf(plugin, session, "armor", data.get("armor"));
+        if (contents != null || armor != null) inventory.clear();
+        if (contents != null) inventory.setContents(contents);
+        if (armor != null) inventory.setArmorContents(armor);
+        ItemStack offhand = itemOf(plugin, session, data.get("offhand"));
+        if (offhand != null) inventory.setItemInOffHand(offhand);
+
         for (PotionEffect effect : target.getActivePotionEffects()) target.removePotionEffect(effect.getType());
-        for (Map<String, Object> row : (List<Map<String, Object>>) data.get("effects")) {
-            NamespacedKey key = NamespacedKey.fromString((String) row.get("type"));
-            PotionEffectType type = key == null ? null : RegistryAccess.effect(key);
-            if (type != null) {
-                target.addPotionEffect(new PotionEffect(type,
-                        (Integer) row.get("duration"),
-                        (Integer) row.get("amplifier"),
-                        (Boolean) row.get("ambient"),
-                        (Boolean) row.get("particles"),
-                        (Boolean) row.get("icon")));
+        for (Map<String, Object> row : effectRows(data.get("effects"))) {
+            NamespacedKey key = NamespacedKey.fromString(String.valueOf(row.get("type")));
+            PotionEffectType type = key == null ? null : Bukkit.getRegistry(PotionEffectType.class).get(key);
+            if (type == null) {
+                plugin.getLogger().warning("CAMERA_RECOVERY_RESTORE_EFFECT_UNKNOWN session=" + session
+                        + " type=" + row.get("type"));
+                continue;
             }
+            target.addPotionEffect(new PotionEffect(type,
+                    asInt(row.get("duration"), 1),
+                    asInt(row.get("amplifier"), 0),
+                    asBoolean(row.get("ambient"), false),
+                    asBoolean(row.get("particles"), true),
+                    asBoolean(row.get("icon"), true)));
         }
-        double maxHealth = target.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH).getValue();
-        target.setHealth(Math.max(0.1, Math.min(((Number) data.get("health")).doubleValue(), maxHealth)));
-        target.setFlying((Boolean) data.get("flying") && target.getAllowFlight());
+
+        double health = asDouble(data.get("health"), target.getHealth());
+        AttributeInstance maxHealth = target.getAttribute(Attribute.MAX_HEALTH);
+        double upperBound = maxHealth == null ? health : maxHealth.getValue();
+        target.setHealth(Math.max(0.1, Math.min(health, upperBound)));
+
+        target.setFlying(asBoolean(data.get("flying"), false) && target.getAllowFlight());
         // Remove only CameraOperator's own hide-player state.
         org.bukkit.plugin.Plugin camera = Bukkit.getPluginManager().getPlugin("CameraOperator");
         if (camera != null) {
@@ -109,9 +142,160 @@ final class PlayerSnapshot {
         }
     }
 
-    private static final class RegistryAccess {
-        static PotionEffectType effect(NamespacedKey key) {
-            return Bukkit.getRegistry(PotionEffectType.class).get(key);
+    // --- persistence shapes ---------------------------------------------------------------------------
+
+    private static Map<String, Object> location(Location location) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        World world = location.getWorld();
+        if (world != null) {
+            row.put("world", world.getUID().toString());
+            row.put("worldName", world.getName());
         }
+        row.put("x", location.getX());
+        row.put("y", location.getY());
+        row.put("z", location.getZ());
+        row.put("yaw", (double) location.getYaw());
+        row.put("pitch", (double) location.getPitch());
+        return row;
+    }
+
+    private static Map<String, Object> vector(Vector vector) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("x", vector.getX());
+        row.put("y", vector.getY());
+        row.put("z", vector.getZ());
+        return row;
+    }
+
+    private static String itemsBlob(ItemStack[] items) {
+        return Base64.getEncoder().encodeToString(ItemStack.serializeItemsAsBytes(items));
+    }
+
+    private static String itemBlob(ItemStack item) {
+        return Base64.getEncoder().encodeToString(item.serializeAsBytes());
+    }
+
+    // --- tolerant readers -----------------------------------------------------------------------------
+
+    private static Location locationOf(CameraRecoveryPlugin plugin, String session, Object raw) {
+        if (raw instanceof Location location) {
+            return resolveWorld(plugin, session, location);
+        }
+        if (!(raw instanceof Map<?, ?> row)) return null;
+        String worldName = row.get("worldName") == null ? null : String.valueOf(row.get("worldName"));
+        String worldId = row.get("world") == null ? null : String.valueOf(row.get("world"));
+        World world = null;
+        if (worldId != null) {
+            try {
+                world = Bukkit.getWorld(UUID.fromString(worldId));
+            } catch (IllegalArgumentException ignored) {
+                // published by an older build with a name in the world field
+                world = Bukkit.getWorld(worldId);
+            }
+        }
+        if (world == null && worldName != null) world = Bukkit.getWorld(worldName);
+        if (world == null) {
+            plugin.getLogger().warning("CAMERA_RECOVERY_RESTORE_WORLD_MISSING session=" + session
+                    + " world=" + worldName + " worldId=" + worldId + "; position not restored");
+            return null;
+        }
+        return new Location(world,
+                asDouble(row.get("x"), 0.0),
+                asDouble(row.get("y"), 0.0),
+                asDouble(row.get("z"), 0.0),
+                (float) asDouble(row.get("yaw"), 0.0),
+                (float) asDouble(row.get("pitch"), 0.0));
+    }
+
+    private static Location resolveWorld(CameraRecoveryPlugin plugin, String session, Location location) {
+        if (location.getWorld() == null) return null;
+        World world = Bukkit.getWorld(location.getWorld().getUID());
+        if (world == null) world = Bukkit.getWorld(location.getWorld().getName());
+        if (world == null) {
+            plugin.getLogger().warning("CAMERA_RECOVERY_RESTORE_WORLD_MISSING session=" + session
+                    + " world=" + location.getWorld().getName() + "; position not restored");
+            return null;
+        }
+        Location copy = location.clone();
+        copy.setWorld(world);
+        return copy;
+    }
+
+    private static Vector vectorOf(Object raw) {
+        if (raw instanceof Vector vector) return vector.clone();
+        if (!(raw instanceof Map<?, ?> row)) return null;
+        return new Vector(asDouble(row.get("x"), 0.0), asDouble(row.get("y"), 0.0), asDouble(row.get("z"), 0.0));
+    }
+
+    private static ItemStack[] itemsOf(CameraRecoveryPlugin plugin, String session, String field, Object raw) {
+        if (raw instanceof ItemStack[] items) return items.clone();
+        if (raw instanceof List<?> list) {
+            ItemStack[] items = new ItemStack[list.size()];
+            for (int index = 0; index < list.size(); index++) {
+                items[index] = list.get(index) instanceof ItemStack item ? item : null;
+            }
+            return items;
+        }
+        if (!(raw instanceof String blob)) return null;
+        if (blob.isBlank()) return new ItemStack[0];
+        try {
+            return ItemStack.deserializeItemsFromBytes(Base64.getDecoder().decode(blob));
+        } catch (RuntimeException exception) {
+            plugin.getLogger().warning("CAMERA_RECOVERY_RESTORE_ITEMS_UNREADABLE session=" + session
+                    + " field=" + field + " error=" + exception.getMessage());
+            return null;
+        }
+    }
+
+    private static ItemStack itemOf(CameraRecoveryPlugin plugin, String session, Object raw) {
+        if (raw instanceof ItemStack item) return item;
+        if (!(raw instanceof String blob) || blob.isBlank()) return null;
+        try {
+            return ItemStack.deserializeBytes(Base64.getDecoder().decode(blob));
+        } catch (RuntimeException exception) {
+            plugin.getLogger().warning("CAMERA_RECOVERY_RESTORE_ITEMS_UNREADABLE session=" + session
+                    + " field=offhand error=" + exception.getMessage());
+            return null;
+        }
+    }
+
+    private static List<Map<String, Object>> effectRows(Object raw) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        if (!(raw instanceof List<?> list)) return rows;
+        for (Object element : list) {
+            if (!(element instanceof Map<?, ?> map)) continue;
+            Map<String, Object> row = new HashMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (entry.getKey() != null) row.put(String.valueOf(entry.getKey()), entry.getValue());
+            }
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    private static GameMode gameModeOf(Object raw) {
+        if (raw == null) return null;
+        String name = String.valueOf(raw).trim();
+        for (GameMode mode : GameMode.values()) {
+            if (mode.name().equalsIgnoreCase(name)) return mode;
+        }
+        return null;
+    }
+
+    private static boolean asBoolean(Object raw, boolean fallback) {
+        if (raw instanceof Boolean value) return value;
+        if (raw instanceof String text) {
+            if (text.equalsIgnoreCase("true")) return true;
+            if (text.equalsIgnoreCase("false")) return false;
+        }
+        return fallback;
+    }
+
+    private static int asInt(Object raw, int fallback) {
+        return raw instanceof Number number ? number.intValue() : fallback;
+    }
+
+    private static double asDouble(Object raw, double fallback) {
+        return raw instanceof Number number ? number.doubleValue() : fallback;
     }
 }

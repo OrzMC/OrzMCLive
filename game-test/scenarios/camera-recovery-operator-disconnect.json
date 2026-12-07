@@ -1,65 +1,44 @@
 {
-  "name": "Camera recovery adapter restores target after operator disconnect",
-  "tags": ["camera-recovery", "operator-quit", "p0"],
+  "name": "Camera recovery P0 T1+T2: ledger lookup and operator-disconnect restoration",
+  "tags": ["camera-recovery", "operator-quit", "p0", "t1", "t2"],
   "isolation": "fresh-server",
-  "timeout": 150,
+  "timeout": 300,
   "players": [
     { "name": "cam_rec_op", "op": true },
     { "name": "cam_rec_target" }
   ],
   "steps": [
-    {
-      "on": "server",
-      "action": "command",
-      "command": "gamemode survival cam_rec_target"
-    },
-    {
-      "on": "server",
-      "action": "command",
-      "command": "tp cam_rec_target 10 -58 8 180 0"
-    },
-    {
-      "on": "server",
-      "action": "command",
-      "command": "give cam_rec_target minecraft:diamond 3"
-    },
-    {
-      "on": "cam_rec_op",
-      "action": "chat",
-      "text": "/camera-recovery start cam_rec_target"
-    },
-    {
-      "on": "cam_rec_target",
-      "action": "wait_for_log",
-      "pattern": "(?i)ahora eres la c.mara de emisi.n",
-      "timeout": 15
-    },
-    {
-      "on": "cam_rec_target",
-      "action": "screenshot",
-      "name": "target-during-camera-session"
-    },
-    {
-      "on": "server",
-      "action": "command",
-      "command": "kick cam_rec_op operator-disconnect-regression"
-    },
-    {
-      "on": "server",
-      "action": "wait_for_log",
-      "pattern": "CAMERA_RECOVERY_RESTORED.*reason=operator-quit",
-      "timeout": 12
-    },
-    {
-      "on": "cam_rec_target",
-      "action": "wait_for_log",
-      "pattern": "(?i)camera recovery restored your original player state",
-      "timeout": 12
-    },
-    {
-      "on": "cam_rec_target",
-      "action": "screenshot",
-      "name": "target-after-operator-disconnect"
-    }
+    { "on": "server", "action": "command", "command": "gamemode survival cam_rec_target" },
+    { "on": "server", "action": "command", "command": "tp cam_rec_target 10 -60 8 180 0" },
+    { "on": "server", "action": "command", "command": "give cam_rec_target minecraft:diamond 3" },
+    { "action": "wait", "seconds": 2 },
+    { "on": "server", "action": "command", "command": "data get entity cam_rec_target Pos" },
+    { "on": "server", "action": "wait_for_log", "pattern": "has the following entity data: \\[10\\.0", "timeout": 10 },
+    { "on": "cam_rec_op", "action": "chat", "text": "/camera-recovery start cam_rec_target" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_START session=", "timeout": 15 },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_LEDGER_SAVED.*phase=ACTIVE", "timeout": 15 },
+    { "on": "cam_rec_target", "action": "wait_for_log", "pattern": "(?i)ahora eres la c.mara de emisi.n", "timeout": 15 },
+
+    { "on": "cam_rec_op", "action": "chat", "text": "/camera-recovery status" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_STATUS.*phase=ACTIVE.*sessions=1", "timeout": 10 },
+    { "on": "cam_rec_op", "action": "wait_for_log", "pattern": "Camera session .* phase=ACTIVE", "timeout": 10 },
+    { "on": "cam_rec_target", "action": "screenshot", "name": "target-during-camera-session" },
+
+    { "on": "server", "action": "command", "command": "kick cam_rec_op operator-disconnect-regression" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_QUIT_LOOKUP.*operatorSession=[0-9a-fA-F]{8}-", "timeout": 15 },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_RELEASE_DISPATCH.*reason=operator-quit.*dispatched=true", "timeout": 15 },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_RESTORED.*reason=operator-quit", "timeout": 15 },
+    { "on": "cam_rec_target", "action": "wait_for_log", "pattern": "(?i)has salido del modo c.mara y se ha restaurado tu estado", "timeout": 15 },
+    { "on": "cam_rec_target", "action": "wait_for_log", "pattern": "(?i)camera recovery restored your original player state", "timeout": 15 },
+
+    { "on": "server", "action": "command", "command": "data get entity cam_rec_target playerGameType" },
+    { "on": "server", "action": "wait_for_log", "pattern": "cam_rec_target has the following entity data: 0", "timeout": 10 },
+    { "on": "server", "action": "command", "command": "data get entity cam_rec_target Pos" },
+    { "on": "server", "action": "wait_for_log", "pattern": "has the following entity data: \\[10\\.0d?, -6[01]\\.[0-9]+d?, 8\\.0d?\\]", "timeout": 10 },
+    { "on": "server", "action": "command", "command": "data get entity cam_rec_target Inventory" },
+    { "on": "server", "action": "wait_for_log", "pattern": "has the following entity data: \\[.*minecraft:diamond", "timeout": 10 },
+    { "on": "server", "action": "command", "command": "data get entity cam_rec_target Health" },
+    { "on": "server", "action": "wait_for_log", "pattern": "cam_rec_target has the following entity data: 20\\.0f", "timeout": 10 },
+    { "on": "cam_rec_target", "action": "screenshot", "name": "target-after-operator-disconnect" }
   ]
 }

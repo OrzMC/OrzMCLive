@@ -1,0 +1,7 @@
+# Build output
+target/
+*.class
+
+# Test/runtime artifacts from the isolated Paper harness
+game-test/out/
+game-test/work/

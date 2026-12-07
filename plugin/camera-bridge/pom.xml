@@ -10,6 +10,7 @@
     <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <paper.api.version>26.2.build.129-stable</paper.api.version>
+    <junit.version>5.11.4</junit.version>
   </properties>
   <repositories>
     <repository><id>papermc</id><url>https://repo.papermc.io/repository/maven-public/</url></repository>
@@ -19,6 +20,10 @@
       <groupId>io.papermc.paper</groupId><artifactId>paper-api</artifactId>
       <version>${paper.api.version}</version><scope>provided</scope>
     </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId>
+      <version>${junit.version}</version><scope>test</scope>
+    </dependency>
   </dependencies>
   <build>
     <finalName>OrzMCCameraRecovery</finalName>
@@ -26,6 +31,16 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.14.1</version>
         <configuration><release>25</release><encoding>UTF-8</encoding></configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.5.2</version>
+        <configuration>
+          <!-- YamlConfiguration and its ConfigurationSerializable support are used directly; no server is started. -->
+          <argLine>-Dfile.encoding=UTF-8</argLine>
+          <systemPropertyVariables>
+            <java.util.logging.SimpleFormatter.format>%4$s %3$s %5$s%n</java.util.logging.SimpleFormatter.format>
+          </systemPropertyVariables>
+        </configuration>
       </plugin>
     </plugins>
   </build>
