@@ -2,6 +2,7 @@ name: OrzMCCameraRecovery
 version: 0.1.0-SNAPSHOT
 main: cn.jokerhub.orzmc.camerarecovery.CameraRecoveryPlugin
 api-version: '26.2'
+depend: [CameraOperator]
 description: Isolated lifecycle adapter for CameraOperator camera-player recovery.
 authors: [OrzMC]
 commands:
