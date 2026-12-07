@@ -129,9 +129,12 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         UUID departed = event.getPlayer().getUniqueId();
+        getLogger().info("CAMERA_RECOVERY_QUIT player=" + departed + " name=" + event.getPlayer().getName());
         Map<String, Object> operated = store.byOperator(departed);
+        getLogger().info("CAMERA_RECOVERY_QUIT_LOOKUP player=" + departed + " operatorSession=" + (operated == null ? "none" : operated.get("id") + "/" + operated.get("phase")));
         if (operated != null) {
             Player target = Bukkit.getPlayer(UUID.fromString((String) operated.get("target")));
+            getLogger().info("CAMERA_RECOVERY_QUIT_TARGET session=" + operated.get("id") + " online=" + (target != null));
             if (target != null) restore(target, operated, "operator-quit");
             else {
                 operated.put("phase", "RECOVERY_PENDING");
