@@ -23,10 +23,11 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
         store = new CameraSessionStore(this);
         Plugin cameraOperator = Bukkit.getPluginManager().getPlugin("CameraOperator");
         if (cameraOperator == null || !cameraOperator.isEnabled()) {
-            getLogger().severe("CameraOperator is required; disabling recovery adapter.");
+            getLogger().severe("CameraOperator is required and must be enabled before this adapter; disabling recovery adapter.");
             Bukkit.getPluginManager().disablePlugin(this);
             return;
         }
+        getLogger().info("CameraOperator dependency ready: " + cameraOperator.getDescription().getVersion());
         getServer().getPluginManager().registerEvents(this, this);
         // Only interrupted sessions are queued. A completed session must stay terminal.
         for (Map<String, Object> session : store.sessions()) {
@@ -103,7 +104,6 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
             session.put("target", target.getUniqueId().toString());
             session.put("phase", "PREPARED");
             session.put("createdAt", System.currentTimeMillis());
-            // Durable snapshot must exist before CameraOperator mutates the target.
             store.save(session);
             boolean dispatched;
             try {
@@ -149,7 +149,6 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         if (store.byTarget(player.getUniqueId()) == null) return;
-        // Run after other join handlers have had a tick to apply their own state.
         Bukkit.getScheduler().runTaskLater(this, () -> {
             Map<String, Object> current = store.byTarget(player.getUniqueId());
             if (current != null && player.isOnline()) restore(player, current, "target-rejoin");
