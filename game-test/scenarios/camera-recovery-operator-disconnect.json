@@ -1,0 +1,65 @@
+{
+  "name": "Camera recovery adapter restores target after operator disconnect",
+  "tags": ["camera-recovery", "operator-quit", "p0"],
+  "isolation": "fresh-server",
+  "timeout": 150,
+  "players": [
+    { "name": "cam_rec_op", "op": true },
+    { "name": "cam_rec_target" }
+  ],
+  "steps": [
+    {
+      "on": "server",
+      "action": "command",
+      "command": "gamemode survival cam_rec_target"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "tp cam_rec_target 10 -58 8 180 0"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "give cam_rec_target minecraft:diamond 3"
+    },
+    {
+      "on": "cam_rec_op",
+      "action": "chat",
+      "text": "/camera-recovery start cam_rec_target"
+    },
+    {
+      "on": "cam_rec_target",
+      "action": "wait_for_log",
+      "pattern": "(?i)ahora eres la c.mara de emisi.n",
+      "timeout": 15
+    },
+    {
+      "on": "cam_rec_target",
+      "action": "screenshot",
+      "name": "target-during-camera-session"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "kick cam_rec_op operator-disconnect-regression"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_RESTORED.*reason=operator-quit",
+      "timeout": 12
+    },
+    {
+      "on": "cam_rec_target",
+      "action": "wait_for_log",
+      "pattern": "(?i)camera recovery restored your original player state",
+      "timeout": 12
+    },
+    {
+      "on": "cam_rec_target",
+      "action": "screenshot",
+      "name": "target-after-operator-disconnect"
+    }
+  ]
+}
