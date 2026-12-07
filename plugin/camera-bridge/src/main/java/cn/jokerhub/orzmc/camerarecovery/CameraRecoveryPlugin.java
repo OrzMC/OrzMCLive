@@ -106,6 +106,12 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
                 return true;
             }
             if (store.byOperator(operator.getUniqueId()) != null || store.byTarget(target.getUniqueId()) != null) {
+                Map<String, Object> busy = store.byOperator(operator.getUniqueId());
+                if (busy == null) busy = store.byTarget(target.getUniqueId());
+                getLogger().warning("CAMERA_RECOVERY_START_REJECTED operator=" + operator.getUniqueId()
+                        + " target=" + target.getUniqueId()
+                        + " reason=operator-or-target-busy"
+                        + " activeSession=" + (busy == null ? "none" : busy.get("id") + "/" + busy.get("phase")));
                 operator.sendMessage("Operator or target already belongs to a recovery session.");
                 return true;
             }
@@ -115,6 +121,7 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
             if (active != null) {
                 getLogger().warning("CAMERA_RECOVERY_START_REJECTED operator=" + operator.getUniqueId()
                         + " target=" + target.getUniqueId()
+                        + " reason=other-session-active"
                         + " activeSession=" + active.get("id") + "/" + active.get("phase"));
                 operator.sendMessage("Another camera recovery session is still " + active.get("phase")
                         + "; finish or clear it first.");

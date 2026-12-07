@@ -5,6 +5,7 @@
   "timeout": 300,
   "players": [
     { "name": "cam_off_op", "op": true },
+    { "name": "cam_off_op2", "op": true },
     { "name": "cam_off_target" },
     { "name": "cam_off_other" }
   ],
@@ -25,6 +26,9 @@
     { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_STATUS.*phase=RECOVERY_PENDING.*sessions=1", "timeout": 10 },
 
     { "on": "cam_off_op", "action": "chat", "text": "/camera-recovery start cam_off_other" },
-    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_START_REJECTED.*activeSession=.*RECOVERY_PENDING", "timeout": 10 }
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_START_REJECTED.*reason=operator-or-target-busy.*RECOVERY_PENDING", "timeout": 10 },
+
+    { "on": "cam_off_op2", "action": "chat", "text": "/camera-recovery start cam_off_other" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_START_REJECTED.*reason=other-session-active.*RECOVERY_PENDING", "timeout": 10 }
   ]
 }
