@@ -107,3 +107,24 @@ CameraOperator 2.1.1 可作为预设镜头原型，但尚未达到生产安全�
 - 只恢复由本适配层创建且仍处于活动状态的会话，防止误改其他插件或普通玩家状态。
 - 不给摄像机账号 OP，不开放公网 RCON，不暴露任意命令字符串。
 - 在用户批准实现并通过隔离恢复回归前，CameraOperator 独立 camera-player 模式仍禁止用于生产。
+
+## 11. 恢复适配层实现与隔离回归（2026-12-07）
+
+实现位于 `plugin/camera-bridge`（插件名 `OrzMCCameraRecovery`，PR #4 Draft）。设计与验收细节见 [ADR-0003](../decisions/0003-cameraoperator-disconnect-recovery.md#implementation-status-2026-12-07-更新)。
+
+关键结论：
+
+1. **账本可读性是首要缺陷**：`YamlConfiguration#set(path, Map)` 把原始 `Map` 留在内存树，`getConfigurationSection` 返回 `null`，导致 Run #47790573291 中 `byOperator()` 返回 `none`。修复为显式 section 写入，并加离线回归测试。
+2. **上游释放行为**：CameraOperator 2.1.1 的操作者退出只清 operator，不清 camera。适配层在操作者退出与 `clear` 时先下发 `cam camera clear`（`/cam camera` 只受 `cameraoperator.admin` 限制，`next`/`prev` 才需要 operator 模式），再按自身快照恢复，顺序为上游优先。
+3. **上游只能支持单机位**：全局单一 `operatorId`/`cameraId`，`assignCamera` 会先 `releaseCamera()`。适配层因此拒绝并发会话；`/cam camera clear` 也是全局效果。
+4. **快照必须自带校验**：恢复后比对实时玩家与快照，不匹配保持 `RECOVERY_PENDING`。出生无敌被排除在失败条件之外。
+5. **持久化不依赖注册表**：位置/速度用基础类型结构，物品用 Base64 序列化字节，账本加载不会因缺世界或未知物品而失败。
+
+隔离回归（[Run #47851359971](https://github.com/OrzMC/OrzMCLive/actions/runs/47851359971)，Paper 26.2 build 135 / Java 25）：
+
+- 操作者断线恢复：PASS（`CAMERA_RECOVERY_VERIFY match=true`，服务端自证游戏模式/位置/物品栏与基线一致）。
+- 正常 clear 与重复 clear、二次会话：PASS（幂等，终态行保持）。
+- 目标离线：PASS（`RECOVERY_PENDING` 持久化；并发会话被拒绝）。
+- 跨服务器进程重启的重连恢复：PASS（账本由第一个进程写入、第二个进程加载并恢复）。
+
+仍未覆盖：目标死亡/重生、跨维度、摄像机账号最小权限、纯客户端重连交互（框架限制）、生产部署。P0 的“异常恢复/重连/重启/幂等”在隔离环境已具备可复现证据，但**生产启用仍需用户单独批准**。

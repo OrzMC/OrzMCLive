@@ -1,7 +1,7 @@
 # Local Agent Handoff — OrzMCLive Camera Recovery P0
 
 > Updated: 2026-12-07 (Asia/Shanghai)  
-> Status: **P0 recovery adapter is implemented but not accepted. Continue from the current branch; do not merge.**
+> Status: **Ledger root cause fixed; isolated P0 lifecycle regression is green (Run #47851359971). Remaining items are listed in section 12. PR #4 stays Draft; do not merge.**
 
 ## 1. Goal
 
@@ -240,16 +240,16 @@ Use the workflow for runtime validation. Never point it at production.
 ## 9. Definition of done
 
 P0 recovery is not accepted until all of the following are true:
-- [ ] Ledger round-trip and operator lookup pass.
-- [ ] CameraOperator assignment is positively verified, not inferred from dispatchCommand's boolean.
-- [ ] Operator disconnect restores the target's original state.
-- [ ] Target disconnect/rejoin recovery passes.
-- [ ] Server restart recovery passes.
-- [ ] Normal clear and duplicate clear/recovery are idempotent.
-- [ ] State assertions include inventory, position, game mode, flight, visibility/HUD and relevant player flags.
-- [ ] CI artifacts preserve result.json, server/client logs and screenshots.
-- [ ] ADR, roadmap and PR description match the actual evidence.
-- [ ] PR #4 remains Draft until owner review.
+- [x] Ledger round-trip and operator lookup pass (offline `CameraSessionStoreTest` 10/10; live `CAMERA_RECOVERY_STATUS` / `QUIT_LOOKUP` assertions).
+- [x] CameraOperator assignment is positively verified: the target receives CameraOperator's own assignment message before any recovery assertion, and the upstream release is proven by the target's release message.
+- [x] Operator disconnect restores the target's original state (`CAMERA_RECOVERY_VERIFY ... match=true`, plus server-side `execute store ... run data get` equality against the pre-session baseline).
+- [~] Target disconnect keeps a durable `RECOVERY_PENDING` session (T4a PASS); the rejoin restore runs after a cold server start (T5 PASS). A pure client reconnect still needs harness support.
+- [~] Server restart recovery passes through a cross-process ledger transfer; a true in-process restart is not expressible with the pinned harness (section 12).
+- [x] Normal clear and duplicate clear/recovery are idempotent (T3, two cycles).
+- [~] State assertions cover game mode, position, world, inventory, armor, off-hand, visibility, health, food, level and flight; HUD is covered by screenshots.
+- [x] CI artifacts preserve result.json, server/client logs and screenshots (one artifact per scenario).
+- [x] ADR, roadmap and PR description match the actual evidence.
+- [x] PR #4 remains Draft until owner review.
 
 ## 10. Owner communication / handoff protocol
 
@@ -262,4 +262,42 @@ P0 recovery is not accepted until all of the following are true:
 
 ## 11. Current next action
 
-**Inspect and fix the session-ledger write/read mismatch that produced `operatorSession=none` in Run #47790573291.** Add a focused regression proving the just-written session can be read back by operator UUID before moving on to recovery behavior.
+The ledger defect from Run #47790573291 is fixed and covered by tests; the isolated P0 lifecycle regression is green. See section 12 for the remaining work. The highest-value next items are target death/respawn, dimension change, and least-privilege verification for the camera account.
+
+## 12. 2026-12-07 progress (ledger root cause, fix, evidence)
+
+### 12.1 Root cause (proved, not guessed)
+
+`YamlConfiguration#set("sessions.<id>", Map)` keeps the raw `Map` inside the in-memory configuration tree; it is not converted to a `ConfigurationSection`. `CameraSessionStore.sessions()` only accepted `ConfigurationSection` rows, so it discovered zero rows and `byOperator()` returned `null` — exactly the `operatorSession=none` line in Run #47790573291. The same data on disk reloads correctly, which is why the artifact looked healthy and the defect only appeared inside a running server.
+
+Offline reproduction (real `paper-api-26.2.build.129-stable` `YamlConfiguration`, no server started):
+
+- after `set(session)` the row is a `java.util.HashMap`, `getConfigurationSection(row) == null`, discovered rows `= 0`;
+- after `save` + reload the same row reads back with `operator` matching.
+
+The pre-fix implementation fails 7 of the 10 new unit tests (`save() must produce exactly one readable ledger row ==> expected: <1> but was: <0>`).
+
+### 12.2 Fixes landed on `feat/cameraoperator-recovery-adapter`
+
+- `CameraSessionStore`: explicit section writes (memory tree == disk tree), tolerant reads (raw-map rows, legacy object values, rows without `id`), case-insensitive UUID matching, a `degraded` mode that refuses to overwrite an unreadable ledger, per-write diagnostics, and a `File`-based constructor for tests.
+- `PlayerSnapshot`: schema v2 — plain location/velocity maps plus Base64 `ItemStack` blobs, so ledger loading never touches worlds or item registries; restore accepts both new and legacy shapes; empty off-hand is stored as `""` (Paper refuses to serialize empty stacks — that was a second real crash in Run #47843818607).
+- `CameraRecoveryPlugin`: post-restore `CAMERA_RECOVERY_VERIFY` comparison that keeps the session `RECOVERY_PENDING` on mismatch; upstream `cam camera clear` release on operator quit and on clear; single-session enforcement (CameraOperator 2.1.1 has one global operator/camera pair); snapshot or ledger failures no longer hand the player to CameraOperator without a durable record.
+- Tests/CI: `CameraSessionStoreTest` (10 offline cases); the workflow is split into a build + unit-test job, a scenario matrix, and a two-process restart job.
+
+### 12.3 Verified runs
+
+- [Run #47842851728](https://github.com/OrzMC/OrzMCLive/actions/runs/47842851728) — first scenario matrix run; revealed that RCON command output never reaches `server.log`.
+- [Run #47843818607](https://github.com/OrzMC/OrzMCLive/actions/runs/47843818607) — `/camera-recovery start` threw on empty off-hand serialization.
+- [Run #47846179503](https://github.com/OrzMC/OrzMCLive/actions/runs/47846179503) — T1/T2, T3 and T4a pass.
+- [Run #47848896102](https://github.com/OrzMC/OrzMCLive/actions/runs/47848896102) — restart job; join invulnerability was flagged as a verification mismatch.
+- [Run #47851359971](https://github.com/OrzMC/OrzMCLive/actions/runs/47851359971) — all jobs green: build + 10 unit tests, operator-disconnect (T1/T2), operator-clear (T3), target-offline (T4a), restart seed + recover (T5).
+
+Harness facts discovered along the way are recorded in `docs/architecture/isolated-test-harness.md` section 8 (RCON output is not logged, the `wait_for_log` window starts at test start, `fresh-server` still runs reset commands, there is no restart or reconnect action, and `fresh-server` wipes `server/`).
+
+### 12.4 Remaining work
+
+- Target death/respawn and dimension-change recovery are not verified.
+- Least privilege: whether the camera account can work without OP is unverified; the operator account is OP in tests because `cameraoperator.admin` defaults to OP.
+- A true in-process server restart and a pure client reconnect need harness support (the pinned fukurou cannot express them). T5 covers the durable-ledger code path with a cross-process ledger transfer.
+- Multi-camera is out of P0 scope: CameraOperator 2.1.1 supports a single global operator/camera pair, and the adapter rejects a second concurrent session.
+- Production deployment is not approved.

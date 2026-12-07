@@ -93,3 +93,15 @@ fukurou 能启动 Paper、驱动多个 vanilla 客户端键盘输入、执行 RC
 [Run #47517977843](https://github.com/OrzMC/OrzMCLive/actions/runs/47517977843) 的 fukurou `result.json` 为 1 passed、0 failed，但这不是恢复通过。第 65 步 `wait_for_log` 匹配的是当前测试窗口内任意先前日志，不是“第 64 步截图之后的新日志”。客户端日志时间线显示：正常 `/cam camera clear` 的恢复消息在 12:10:03；重新分配 `target_a` 在 12:10:05；`camera_test` 断线在 12:10:12；之后没有新的恢复消息。断线后截图仍无生命值/快捷栏 HUD，聊天区仍显示摄像机模式提示。故断线恢复仍 FAIL。
 
 **测试框架限制：** 当前 fukurou 固定版本的 `wait_for_log` 只按测试 reset 窗口匹配，不提供按步骤时间点设置日志游标的能力。为避免伪 PASS，已删除这条会匹配旧消息的断线恢复等待断言。后续以断线后截图及客户端/服务端日志人工核验，或先扩展 harness 的日志游标能力再恢复严格断言。
+## 8. 恢复适配器回归中的框架事实（2026-12-07）
+
+pinned fukurou（`d2834e4`，2.2.1）在有嵌套动作和日志断言方面有若干必须提前知道的行为，均已由 Run #47842851728 / #47843818607 / #47846179503 / #47851359971 验证：
+
+1. **服务端命令的返回值不进 server.log。** `on: server` 的 `command` 通过 RCON 执行，`/data get` 的结果只回给 RCON 客户端，`logs/sessions/<n>/server.log` 里没有该行。因此不能用 `wait_for_log` 断言命令输出。
+   - 可行替代一：让插件自己写结构化日志（适配层的 `CAMERA_RECOVERY_VERIFY`）。
+   - 可行替代二：服务端自证——`execute store result score … run data get …` 存进计分板，再用 `execute if score … run say …` 输出；`say` 会写进 server.log。T1/T2 与 T3 采用这种方式断言游戏模式、位置和物品栏。
+2. **`wait_for_log` 的窗口从测试开始算起**，不含服务器启动和客户端加入阶段。冷启动账本加载、`onJoin` 恢复这类"测试开始前已发生"的事件无法在场景内断言；改为在 fukurou 步骤之后直接 grep 上传的 `server.log`（T5 采用）。
+3. **`fresh-server` 也会执行 reset 命令。** 服务器重启、客户端重新加入之后，框架仍发送 `gamemode`/`tp`/`kill`/`time`/`weather` 等重置命令，会覆盖测试开始前刚恢复的玩家状态（Run #47850357312 中 `Set cam_rst_target's game mode to Survival Mode` 出现在重连恢复 1 秒后）。断言必须在测试步骤内重新设置状态，或改用服务端日志。
+4. **没有 restart 动作，`fresh-server` 会清空 `server/` 目录**（包含 `plugins/<Plugin>/` 数据）。跨进程重启的持久化验证因此采用：第一个 fukurou 运行结束 → 从 `$RUNNER_TEMP/<work-dir>/server/plugins/…` 取出账本 → 通过 `server-files` 注入 → 第二个 fukurou 运行（独立 `work-dir`）启动全新服务器。
+5. **没有客户端重新连接动作。** 被 `kick` 的客户端不会自动重连，`wait_for_log` 也无法驱动重连；纯客户端重连交互仍为 BLOCKED。
+6. **每次运行的成本**：一个 fresh-server 场景约 3–4 分钟（含下载缓存）；把场景拆成 matrix job 并行，比在单 job 内串行更省墙钟时间，且能隔离被踢客户端的残留状态。
