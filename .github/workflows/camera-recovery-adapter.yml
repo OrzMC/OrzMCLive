@@ -199,7 +199,7 @@ jobs:
           }
           check 'CAMERA_RECOVERY_LEDGER_READY.*exists=true sessions=1 degraded=false' 'cold-start ledger load with one session'
           check 'interrupted sessions queued for recovery: 1' 'interrupted session queued after restart'
-          check 'CAMERA_RECOVERY_VERIFY.*reason=target-rejoin.*match=true' 'target-rejoin restore passed state verification'
+          check 'CAMERA_RECOVERY_VERIFY.*reason=target-rejoin.*match=true gameMode=CREATIVE.*mismatch=none' 'target-rejoin restore passed state verification'
           check 'CAMERA_RECOVERY_RESTORED.*reason=target-rejoin' 'target-rejoin restore completed'
           check 'CAMERA_RECOVERY_LEDGER_SAVED.*phase=RESTORED' 'session reached the terminal RESTORED phase'
 

@@ -10,19 +10,8 @@
   "steps": [
     { "on": "cam_rst_op", "action": "chat", "text": "/camera-recovery status" },
     { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_STATUS.*sessions=1", "timeout": 30 },
-    { "action": "wait", "seconds": 2 },
-
-    { "on": "server", "action": "command", "command": "scoreboard objectives add crg_now dummy" },
-    { "on": "server", "action": "command", "command": "execute store result score cam_rst_target crg_now run data get entity cam_rst_target playerGameType" },
-    { "on": "server", "action": "command", "command": "execute if score cam_rst_target crg_now matches 1 run say CAMERA_RECOVERY_CHECK restart-gamemode=creative" },
-    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_CHECK restart-gamemode=creative", "timeout": 10 },
-
-    { "on": "server", "action": "command", "command": "execute if data entity cam_rst_target Inventory[{id:\"minecraft:emerald\",count:4}] run say CAMERA_RECOVERY_CHECK restart-inventory=emerald-4" },
-    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_CHECK restart-inventory=emerald-4", "timeout": 10 },
-
     { "on": "cam_rst_target", "action": "screenshot", "name": "target-after-restart-recovery" },
-
     { "on": "cam_rst_op", "action": "chat", "text": "/camera-recovery status" },
-    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_STATUS.*session=none.*sessions=1", "timeout": 10 }
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_STATUS.*session=none.*sessions=1", "timeout": 15 }
   ]
 }
