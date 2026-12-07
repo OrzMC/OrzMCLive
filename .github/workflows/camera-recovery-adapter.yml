@@ -181,6 +181,28 @@ jobs:
             echo "- Environment: ephemeral GitHub-hosted Paper servers; no production connection"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # fukurou's wait_for_log only scans the window from the test start, while the cold-start ledger load
+      # and the target-rejoin restore happen during join. These are asserted from the uploaded server log.
+      - name: Assert cold-start ledger load and rejoin restore in the server log
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/fukurou-out-recover/logs/sessions/0/server.log"
+          test -s "$LOG"
+          grep -E 'CAMERA_RECOVERY_(LEDGER_READY|RESTORED|VERIFY|LEDGER_SAVED)|interrupted sessions queued' "$LOG" | sed 's/^/  /'
+          check() {
+            if ! grep -qE "$1" "$LOG"; then
+              echo "::error::server log missing: $2"
+              exit 1
+            fi
+          }
+          check 'CAMERA_RECOVERY_LEDGER_READY.*exists=true sessions=1 degraded=false' 'cold-start ledger load with one session'
+          check 'interrupted sessions queued for recovery: 1' 'interrupted session queued after restart'
+          check 'CAMERA_RECOVERY_VERIFY.*reason=target-rejoin.*match=true' 'target-rejoin restore passed state verification'
+          check 'CAMERA_RECOVERY_RESTORED.*reason=target-rejoin' 'target-rejoin restore completed'
+          check 'CAMERA_RECOVERY_LEDGER_SAVED.*phase=RESTORED' 'session reached the terminal RESTORED phase'
+
   paper-regression:
     name: Paper 26.2 ${{ matrix.scenario }}
     needs: build-and-unit-tests

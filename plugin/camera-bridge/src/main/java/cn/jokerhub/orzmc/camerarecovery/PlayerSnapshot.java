@@ -154,7 +154,8 @@ final class PlayerSnapshot {
         GameMode expectedMode = gameModeOf(data.get("gameMode"));
         if (expectedMode != null && target.getGameMode() != expectedMode) mismatches.add("gameMode");
         if (target.isInvisible() != asBoolean(data.get("invisible"), false)) mismatches.add("invisible");
-        if (target.isInvulnerable() != asBoolean(data.get("invulnerable"), false)) mismatches.add("invulnerable");
+        // Server join protection sets invulnerable for a short window, so only a missing granted flag is an error.
+        if (asBoolean(data.get("invulnerable"), false) && !target.isInvulnerable()) mismatches.add("invulnerable");
         if (target.getFoodLevel() != asInt(data.get("food"), 20)) mismatches.add("food");
         if (target.getLevel() != asInt(data.get("level"), 0)) mismatches.add("level");
         if (Math.abs(target.getHealth() - asDouble(data.get("health"), target.getHealth())) > 1.0E-6) {

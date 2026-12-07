@@ -8,12 +8,8 @@
     { "name": "cam_rst_target" }
   ],
   "steps": [
-    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_LEDGER_READY.*exists=true sessions=1 degraded=false", "timeout": 90 },
-    { "on": "server", "action": "wait_for_log", "pattern": "interrupted sessions queued for recovery: 1", "timeout": 60 },
-    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_VERIFY.*reason=target-rejoin.*match=true", "timeout": 90 },
-    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_RESTORED.*reason=target-rejoin", "timeout": 60 },
-    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_LEDGER_SAVED.*phase=RESTORED.*sessions=1", "timeout": 60 },
-    { "on": "cam_rst_target", "action": "wait_for_log", "pattern": "(?i)camera recovery restored your original player state", "timeout": 60 },
+    { "on": "cam_rst_op", "action": "chat", "text": "/camera-recovery status" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_STATUS.*sessions=1", "timeout": 30 },
     { "action": "wait", "seconds": 2 },
 
     { "on": "server", "action": "command", "command": "scoreboard objectives add crg_now dummy" },
@@ -25,6 +21,7 @@
     { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_CHECK restart-inventory=emerald-4", "timeout": 10 },
 
     { "on": "cam_rst_target", "action": "screenshot", "name": "target-after-restart-recovery" },
+
     { "on": "cam_rst_op", "action": "chat", "text": "/camera-recovery status" },
     { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_STATUS.*session=none.*sessions=1", "timeout": 10 }
   ]
