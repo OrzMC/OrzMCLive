@@ -1,0 +1,176 @@
+package cn.jokerhub.orzmc.camerarecovery;
+
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.logging.Level;
+
+public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
+    private CameraSessionStore store;
+    private Plugin cameraOperator;
+
+    @Override
+    public void onEnable() {
+        store = new CameraSessionStore(this);
+        cameraOperator = Bukkit.getPluginManager().getPlugin("CameraOperator");
+        if (cameraOperator == null || !cameraOperator.isEnabled()) {
+            getLogger().severe("CameraOperator is required; disabling recovery adapter.");
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
+        getServer().getPluginManager().registerEvents(this, this);
+        // Every persisted session is treated as interrupted after a process restart.
+        for (Map<String, Object> session : store.sessions()) {
+            session.put("phase", "RECOVERY_PENDING");
+            store.save(session);
+        }
+        getLogger().info("Camera recovery adapter enabled; persisted sessions queued for recovery.");
+    }
+
+    @Override
+    public void onDisable() {
+        if (store == null) return;
+        for (Map<String, Object> session : store.sessions()) {
+            Player target = Bukkit.getPlayer(UUID.fromString((String) session.get("target")));
+            if (target != null) restore(target, session, "plugin-disable");
+            else {
+                session.put("phase", "RECOVERY_PENDING");
+                store.save(session);
+            }
+        }
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!(sender instanceof Player operator)) {
+            sender.sendMessage("This command must be run by an authorized player.");
+            return true;
+        }
+        if (!operator.hasPermission("orzmc.camera.manage")) {
+            operator.sendMessage("You do not have permission.");
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("status")) {
+            Map<String, Object> session = store.byOperator(operator.getUniqueId());
+            operator.sendMessage(session == null ? "No active recovery session." :
+                    "Camera session " + session.get("id") + " phase=" + session.get("phase"));
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("clear")) {
+            Map<String, Object> session = store.byOperator(operator.getUniqueId());
+            if (session == null) {
+                operator.sendMessage("No active recovery session.");
+                return true;
+            }
+            Bukkit.dispatchCommand(operator, "cam camera clear");
+            Player target = Bukkit.getPlayer(UUID.fromString((String) session.get("target")));
+            if (target != null) restore(target, session, "operator-clear");
+            else {
+                session.put("phase", "RECOVERY_PENDING");
+                store.save(session);
+            }
+            return true;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("start")) {
+            Player target = Bukkit.getPlayerExact(args[1]);
+            if (target == null) {
+                operator.sendMessage("Target must be online.");
+                return true;
+            }
+            if (target.equals(operator)) {
+                operator.sendMessage("Operator and camera player must be different players.");
+                return true;
+            }
+            if (store.byOperator(operator.getUniqueId()) != null || store.byTarget(target.getUniqueId()) != null) {
+                operator.sendMessage("Operator or target already belongs to a recovery session.");
+                return true;
+            }
+            Map<String, Object> session = PlayerSnapshot.capture(operator, target);
+            session.put("id", UUID.randomUUID().toString());
+            session.put("operator", operator.getUniqueId().toString());
+            session.put("target", target.getUniqueId().toString());
+            session.put("phase", "PREPARED");
+            session.put("createdAt", System.currentTimeMillis());
+            // Durable snapshot must exist before CameraOperator mutates the target.
+            store.save(session);
+            boolean dispatched;
+            try {
+                dispatched = Bukkit.dispatchCommand(operator, "cam camera " + target.getName());
+            } catch (RuntimeException exception) {
+                getLogger().log(Level.SEVERE, "CameraOperator dispatch failed", exception);
+                dispatched = false;
+            }
+            if (!dispatched) {
+                restore(target, session, "dispatch-failed");
+                operator.sendMessage("Camera assignment command was rejected; target state restored.");
+                return true;
+            }
+            session.put("phase", "ACTIVE");
+            store.save(session);
+            operator.sendMessage("Recovery session started: " + session.get("id"));
+            return true;
+        }
+        operator.sendMessage("Usage: /camera-recovery <start <target>|clear|status>");
+        return true;
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        UUID departed = event.getPlayer().getUniqueId();
+        Map<String, Object> operated = store.byOperator(departed);
+        if (operated != null) {
+            Player target = Bukkit.getPlayer(UUID.fromString((String) operated.get("target")));
+            if (target != null) restore(target, operated, "operator-quit");
+            else {
+                operated.put("phase", "RECOVERY_PENDING");
+                store.save(operated);
+            }
+        }
+        Map<String, Object> targeted = store.byTarget(departed);
+        if (targeted != null) {
+            targeted.put("phase", "RECOVERY_PENDING");
+            store.save(targeted);
+        }
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        Map<String, Object> session = store.byTarget(player.getUniqueId());
+        if (session == null) return;
+        // Run after other join handlers have had a tick to apply their own state.
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            Map<String, Object> current = store.byTarget(player.getUniqueId());
+            if (current != null && player.isOnline()) restore(player, current, "target-rejoin");
+        }, 1L);
+    }
+
+    private void restore(Player target, Map<String, Object> session, String reason) {
+        if ("RESTORED".equals(session.get("phase"))) return;
+        try {
+            PlayerSnapshot.restore(this, target, session);
+            session.put("phase", "RESTORED");
+            session.put("restoredAt", System.currentTimeMillis());
+            session.put("restoreReason", reason);
+            store.save(session);
+            getLogger().info("CAMERA_RECOVERY_RESTORED session=" + session.get("id")
+                    + " target=" + target.getUniqueId() + " reason=" + reason);
+        } catch (RuntimeException exception) {
+            session.put("phase", "RECOVERY_PENDING");
+            store.save(session);
+            getLogger().log(Level.SEVERE, "Camera target restore failed; session retained for retry.", exception);
+        }
+    }
+}
