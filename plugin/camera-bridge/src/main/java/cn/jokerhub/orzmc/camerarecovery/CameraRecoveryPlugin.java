@@ -1,8 +1,6 @@
 package cn.jokerhub.orzmc.camerarecovery;
 
 import org.bukkit.Bukkit;
-import org.bukkit.GameMode;
-import org.bukkit.Location;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -19,30 +17,32 @@ import java.util.logging.Level;
 
 public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
     private CameraSessionStore store;
-    private Plugin cameraOperator;
 
     @Override
     public void onEnable() {
         store = new CameraSessionStore(this);
-        cameraOperator = Bukkit.getPluginManager().getPlugin("CameraOperator");
+        Plugin cameraOperator = Bukkit.getPluginManager().getPlugin("CameraOperator");
         if (cameraOperator == null || !cameraOperator.isEnabled()) {
             getLogger().severe("CameraOperator is required; disabling recovery adapter.");
             Bukkit.getPluginManager().disablePlugin(this);
             return;
         }
         getServer().getPluginManager().registerEvents(this, this);
-        // Every persisted session is treated as interrupted after a process restart.
+        // Only interrupted sessions are queued. A completed session must stay terminal.
         for (Map<String, Object> session : store.sessions()) {
-            session.put("phase", "RECOVERY_PENDING");
-            store.save(session);
+            if (!"RESTORED".equals(session.get("phase"))) {
+                session.put("phase", "RECOVERY_PENDING");
+                store.save(session);
+            }
         }
-        getLogger().info("Camera recovery adapter enabled; persisted sessions queued for recovery.");
+        getLogger().info("Camera recovery adapter enabled; interrupted sessions queued for recovery.");
     }
 
     @Override
     public void onDisable() {
         if (store == null) return;
         for (Map<String, Object> session : store.sessions()) {
+            if ("RESTORED".equals(session.get("phase"))) continue;
             Player target = Bukkit.getPlayer(UUID.fromString((String) session.get("target")));
             if (target != null) restore(target, session, "plugin-disable");
             else {
@@ -148,8 +148,7 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        Map<String, Object> session = store.byTarget(player.getUniqueId());
-        if (session == null) return;
+        if (store.byTarget(player.getUniqueId()) == null) return;
         // Run after other join handlers have had a tick to apply their own state.
         Bukkit.getScheduler().runTaskLater(this, () -> {
             Map<String, Object> current = store.byTarget(player.getUniqueId());
@@ -165,6 +164,7 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
             session.put("restoredAt", System.currentTimeMillis());
             session.put("restoreReason", reason);
             store.save(session);
+            target.sendMessage("Camera recovery restored your original player state.");
             getLogger().info("CAMERA_RECOVERY_RESTORED session=" + session.get("id")
                     + " target=" + target.getUniqueId() + " reason=" + reason);
         } catch (RuntimeException exception) {
