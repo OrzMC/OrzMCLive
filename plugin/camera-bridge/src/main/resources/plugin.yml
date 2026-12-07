@@ -1,0 +1,15 @@
+name: OrzMCCameraRecovery
+version: 0.1.0-SNAPSHOT
+main: cn.jokerhub.orzmc.camerarecovery.CameraRecoveryPlugin
+api-version: '26.2'
+description: Isolated lifecycle adapter for CameraOperator camera-player recovery.
+authors: [OrzMC]
+commands:
+  camera-recovery:
+    description: Manage an allow-listed CameraOperator recovery session.
+    usage: /camera-recovery <start <target>|clear|status>
+    permission: orzmc.camera.manage
+permissions:
+  orzmc.camera.manage:
+    description: Allows an operator to manage camera recovery sessions.
+    default: op
