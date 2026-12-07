@@ -72,6 +72,114 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  paper-restart-recovery:
+    name: Paper 26.2 restart recovery (durable ledger across server processes)
+    needs: build-and-unit-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Download adapter jar
+        uses: actions/download-artifact@v4
+        with:
+          name: orzmc-camera-recovery-plugin
+          path: plugin/camera-bridge/target
+
+      - name: Verify CameraOperator fixture checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR="game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar"
+          test -s "$JAR"
+          echo "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f  $JAR" | sha256sum --check
+
+      - name: Assemble isolated plugin directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s plugin/camera-bridge/target/OrzMCCameraRecovery.jar
+          mkdir -p "$RUNNER_TEMP/camera-recovery-plugins"
+          cp game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar "$RUNNER_TEMP/camera-recovery-plugins/"
+          cp plugin/camera-bridge/target/OrzMCCameraRecovery.jar "$RUNNER_TEMP/camera-recovery-plugins/"
+
+      - name: Seed a pending session on the first isolated server
+        id: seed
+        uses: morinoparty/fukurou@d2834e454bd6541db83bb646465f3ef565b0675c
+        with:
+          accept-eula: "true"
+          minecraft-version: "26.2"
+          paper-channel: stable
+          java-version: "25"
+          scenario-file: game-test/scenarios/camera-recovery-restart-seed.json
+          plugins-dir: ${{ runner.temp }}/camera-recovery-plugins
+          plugins: |
+            CameraOperator-Spigot-2.1.1.jar
+            OrzMCCameraRecovery.jar
+          work-dir: ${{ runner.temp }}/fukurou-work-seed
+          out-dir: ${{ runner.temp }}/fukurou-out-seed
+          artifact-name: orzmc-camera-recovery-restart-seed-paper-26.2
+          retention-days: 7
+
+      - name: Extract the durable session ledger from the stopped server
+        shell: bash
+        run: |
+          set -euo pipefail
+          LEDGER=$(find "$RUNNER_TEMP/fukurou-work-seed/servers" -path '*plugins/OrzMCCameraRecovery/sessions.yml' -type f | head -1)
+          test -n "$LEDGER"
+          mkdir -p "$RUNNER_TEMP/restart-ledger/plugins/OrzMCCameraRecovery"
+          cp "$LEDGER" "$RUNNER_TEMP/restart-ledger/plugins/OrzMCCameraRecovery/sessions.yml"
+          echo "ledger: $LEDGER"
+          echo '--- persisted ledger (item blobs truncated) ---'
+          sed -E 's/(inventory|armor|offhand): .{16}.*/\1: <base64 truncated>/' "$LEDGER"
+          grep -q 'phase: RECOVERY_PENDING' "$LEDGER"
+          grep -q 'operator:' "$LEDGER"
+          grep -q 'target:' "$LEDGER"
+
+      - name: Recover after a cold server start using the persisted ledger
+        id: recover
+        uses: morinoparty/fukurou@d2834e454bd6541db83bb646465f3ef565b0675c
+        with:
+          accept-eula: "true"
+          minecraft-version: "26.2"
+          paper-channel: stable
+          java-version: "25"
+          scenario-file: game-test/scenarios/camera-recovery-restart-recover.json
+          plugins-dir: ${{ runner.temp }}/camera-recovery-plugins
+          plugins: |
+            CameraOperator-Spigot-2.1.1.jar
+            OrzMCCameraRecovery.jar
+          server-files: ${{ runner.temp }}/restart-ledger
+          work-dir: ${{ runner.temp }}/fukurou-work-recover
+          out-dir: ${{ runner.temp }}/fukurou-out-recover
+          artifact-name: orzmc-camera-recovery-restart-recover-paper-26.2
+          retention-days: 7
+
+      - name: Record restart recovery summary
+        if: always()
+        env:
+          SEED_RESULT: ${{ steps.seed.outputs.result }}
+          SEED_SUMMARY: ${{ steps.seed.outputs.tests-summary }}
+          RECOVER_RESULT: ${{ steps.recover.outputs.result }}
+          RECOVER_SUMMARY: ${{ steps.recover.outputs.tests-summary }}
+        run: |
+          {
+            echo "## Camera recovery adapter — restart recovery"
+            echo
+            echo "- Paper: 26.2 stable / Java 25"
+            echo "- Seed run: ${SEED_RESULT:-unavailable} ${SEED_SUMMARY:-}"
+            echo "- Recover run: ${RECOVER_RESULT:-unavailable} ${RECOVER_SUMMARY:-}"
+            echo "- Ledger carried between two isolated server processes; the world is regenerated"
+            echo "- Environment: ephemeral GitHub-hosted Paper servers; no production connection"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   paper-regression:
     name: Paper 26.2 ${{ matrix.scenario }}
     needs: build-and-unit-tests
