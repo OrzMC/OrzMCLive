@@ -208,10 +208,13 @@ final class PlayerSnapshot {
     }
 
     private static String itemsBlob(ItemStack[] items) {
+        if (items == null || items.length == 0) return "";
         return Base64.getEncoder().encodeToString(ItemStack.serializeItemsAsBytes(items));
     }
 
     private static String itemBlob(ItemStack item) {
+        // Paper rejects empty stacks in serializeAsBytes, and air is the normal off-hand value.
+        if (item == null || item.getType().isAir()) return "";
         return Base64.getEncoder().encodeToString(item.serializeAsBytes());
     }
 

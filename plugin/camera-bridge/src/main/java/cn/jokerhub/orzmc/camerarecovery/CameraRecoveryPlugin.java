@@ -120,13 +120,28 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
                         + "; finish or clear it first.");
                 return true;
             }
-            Map<String, Object> session = PlayerSnapshot.capture(operator, target);
+            Map<String, Object> session;
+            try {
+                session = PlayerSnapshot.capture(operator, target);
+            } catch (RuntimeException exception) {
+                getLogger().log(Level.SEVERE, "Camera recovery snapshot capture failed; no camera assignment made."
+                        + " operator=" + operator.getUniqueId() + " target=" + target.getUniqueId(), exception);
+                operator.sendMessage("Could not capture the target state; the camera was not assigned.");
+                return true;
+            }
             session.put("id", UUID.randomUUID().toString());
             session.put("operator", operator.getUniqueId().toString());
             session.put("target", target.getUniqueId().toString());
             session.put("phase", "PREPARED");
             session.put("createdAt", System.currentTimeMillis());
-            store.save(session);
+            try {
+                store.save(session);
+            } catch (RuntimeException exception) {
+                getLogger().log(Level.SEVERE, "Camera recovery ledger write failed; no camera assignment made."
+                        + " session=" + session.get("id"), exception);
+                operator.sendMessage("Could not persist the recovery session; the camera was not assigned.");
+                return true;
+            }
             boolean dispatched;
             try {
                 dispatched = Bukkit.dispatchCommand(operator, "cam camera " + target.getName());
