@@ -30,11 +30,20 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Ensure ffmpeg is available for the viewer integration tests
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg > /dev/null || ! command -v ffprobe > /dev/null; then
+            echo "installing ffmpeg"
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+
       - name: Show toolchain
         run: |
           node --version
-          (ffmpeg -version | head -1) || echo "ffmpeg not installed; viewer integration tests will skip"
-          (ffprobe -version | head -1) || echo "ffprobe not installed; viewer integration tests will skip"
+          ffmpeg -version | head -1
+          ffprobe -version | head -1
 
       - name: Syntax check all sources
         working-directory: streaming
@@ -90,7 +99,8 @@ jobs:
             echo "- Node.js 24, no third-party dependencies"
             echo "- Offline: obs-websocket protocol tests run against a local mock server"
             echo "- Lab: CLI end-to-end scenarios (ok / not-streaming / bytes-stalled / unreachable / bad flag)"
-            echo "- Viewer: redaction, ffprobe/ffmpeg parsing and local clip integration"
+            echo "- Viewer: redaction, ffprobe/ffmpeg parsing and a locally generated clip probed end to end"
+            echo "- ffmpeg is installed in the job so the viewer integration tests run instead of skipping"
             echo "- No OBS install, no streaming credentials, no external platform calls"
             echo "- Manual OBS/ffmpeg loopback verification: streaming/README.md section 6"
           } >> "$GITHUB_STEP_SUMMARY"
