@@ -301,3 +301,15 @@ Harness facts discovered along the way are recorded in `docs/architecture/isolat
 - A true in-process server restart and a pure client reconnect need harness support (the pinned fukurou cannot express them). T5 covers the durable-ledger code path with a cross-process ledger transfer.
 - Multi-camera is out of P0 scope: CameraOperator 2.1.1 supports a single global operator/camera pair, and the adapter rejects a second concurrent session.
 - Production deployment is not approved.
+
+## 13. 2026-12-08 progress (respawn, cross-dimension, least privilege)
+
+All jobs green in [Run #47967021232](https://github.com/OrzMC/OrzMCLive/actions/runs/47967021232) (9/9).
+
+- **Respawn recovery implemented (ADR-0003 option B).** `PlayerRespawnEvent` is handled, the upstream assignment is released through the operator when it is online, and only control state is restored (game mode, visibility, collision, gravity, flight, invulnerability, hide state). Inventory, health, food, experience and position are untouched; the player keeps the respawn point. Verified by `camera-recovery-target-respawn` including `scope=control-state` verification and an `assert_no_log` proving a later operator quit does not restore twice.
+- **Cross-dimension recovery verified** by `camera-recovery-cross-dimension` (nether target, `world=fukurou-world_nether`, vanilla `Dimension` check).
+- **Least privilege verified** by `camera-recovery-least-privilege` using a new test-only fixture plugin `plugin/permission-fixture` (`OrzMCPermissionFixture`). All players stay `op=false`; the operator holds only `cameraoperator.admin` + `orzmc.camera.manage`; an ungranted player is rejected for both the adapter command and `/cam camera clear`. The job fails if any player was opped. The fixture prints a TEST ONLY warning and must never be deployed.
+- **Privacy exit is still unimplemented** and is now specified as [ADR-0004](../decisions/0004-camera-privacy-optout.md) (PROPOSED). It is the only remaining P0 requirement that is neither implemented nor verified.
+- Known limitation: if a respawn recovery fails and stays `RECOVERY_PENDING`, a later target rejoin uses the full snapshot restore, which would roll back the inventory. Not verified; documented in ADR-0003.
+
+Next action: get a decision on ADR-0004 (recommended option C), implement it, and then request P0 exit review.
