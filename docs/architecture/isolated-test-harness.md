@@ -105,3 +105,12 @@ pinned fukurou（`d2834e4`，2.2.1）在有嵌套动作和日志断言方面有�
 4. **没有 restart 动作，`fresh-server` 会清空 `server/` 目录**（包含 `plugins/<Plugin>/` 数据）。跨进程重启的持久化验证因此采用：第一个 fukurou 运行结束 → 从 `$RUNNER_TEMP/<work-dir>/server/plugins/…` 取出账本 → 通过 `server-files` 注入 → 第二个 fukurou 运行（独立 `work-dir`）启动全新服务器。
 5. **没有客户端重新连接动作。** 被 `kick` 的客户端不会自动重连，`wait_for_log` 也无法驱动重连；纯客户端重连交互仍为 BLOCKED。
 6. **每次运行的成本**：一个 fresh-server 场景约 3–4 分钟（含下载缓存）；把场景拆成 matrix job 并行，比在单 job 内串行更省墙钟时间，且能隔离被踢客户端的残留状态。
+
+## 9. 26.2 服务端断言的两个坑（T6 期间确认）
+
+1. **`execute store result score … run data get entity <player> Pos[0]` 存入的是坐标的整数部分，不是 ×100。**
+   实测：玩家 x=10.5 → 分值 10；x=8.5 → 8；x=-2.4 → -2。因此断言应写 `matches 7..9` 这类整数区间，而不是 `matches 700..900`。
+   推论：位置断言要么用「整数区间」，要么用「基线分值与恢复后分值相等」（`execute if score <p> base = <p> now run say …`）。后者更稳，T1/T2、T3、T6 都使用基线比较。
+2. **Minecraft 26.2 把游戏规则改成了 snake_case，并去掉了 `do` 前缀。**
+   `doImmediateRespawn` / `do_immediate_respawn` 都会返回 `Incorrect argument for command`；正确写法是 `gamerule immediate_respawn true`（Paper `GameRules.IMMEDIATE_RESPAWN`，键名 `immediate_respawn`）。其他规则同理（例如 `keep_inventory`）。
+   场景中凡是依赖游戏规则的步骤，都要按 26.x 名称书写。
