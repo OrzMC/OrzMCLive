@@ -1,6 +1,6 @@
 # ADR-0003：CameraOperator 操作者断线恢复适配方案
 
-- Status: ACCEPTED（用户已授权实现；隔离 P0 回归已通过；生产部署未批准，见文末 Implementation status）
+- Status: ACCEPTED（用户已授权实现；隔离 P0 回归已通过；用户于 2026-12-08 批准 P0 技术路线；生产部署仍未批准，见文末 Implementation status）
 - Date: 2026-12-06（2026-12-07 更新）
 - Owners: OrzMC
 
