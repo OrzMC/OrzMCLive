@@ -19,7 +19,7 @@
       "op": false
     },
     {
-      "name": "cam_perm_intruder",
+      "name": "cam_intruder",
       "op": false
     }
   ],
@@ -70,23 +70,23 @@
       "command": "execute store result score cam_perm_target crg_base run data get entity cam_perm_target playerGameType"
     },
     {
-      "on": "cam_perm_intruder",
+      "on": "cam_intruder",
       "action": "chat",
       "text": "/camera-recovery start cam_perm_target"
     },
     {
-      "on": "cam_perm_intruder",
+      "on": "cam_intruder",
       "action": "wait_for_log",
       "pattern": "(?i)(do not have permission|unknown or incomplete command)",
       "timeout": 10
     },
     {
-      "on": "cam_perm_intruder",
+      "on": "cam_intruder",
       "action": "chat",
       "text": "/cam camera clear"
     },
     {
-      "on": "cam_perm_intruder",
+      "on": "cam_intruder",
       "action": "wait_for_log",
       "pattern": "(?i)(do not have permission|unknown or incomplete command)",
       "timeout": 10

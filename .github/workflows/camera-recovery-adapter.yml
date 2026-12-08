@@ -282,7 +282,7 @@ jobs:
             exit 1
           fi
           grep -qE 'PERMISSION_FIXTURE_GRANTED player=cam_perm_op op=false cameraoperator.admin=true orzmc.camera.manage=true' "$LOG"
-          grep -qE 'PERMISSION_FIXTURE_NO_GRANT player=cam_perm_intruder' "$LOG"
+          grep -qE 'PERMISSION_FIXTURE_NO_GRANT player=cam_intruder' "$LOG"
 
       - name: Record least-privilege summary
         if: always()
