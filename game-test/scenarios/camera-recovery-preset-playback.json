@@ -142,6 +142,16 @@
       "command": "execute store result score cam_play_target crg_base run data get entity cam_play_target playerGameType"
     },
     {
+      "on": "server",
+      "action": "command",
+      "command": "scoreboard objectives add crx_base dummy"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute store result score cam_play_target crx_base run data get entity cam_play_target Pos[0]"
+    },
+    {
       "on": "cam_play_op",
       "action": "chat",
       "text": "/cam operator"
@@ -186,27 +196,37 @@
     {
       "on": "server",
       "action": "command",
-      "command": "execute if score cam_play_target crx_fixed matches ..699 run say CAMERA_RECOVERY_PROBE fixed=below-7"
+      "command": "execute if score cam_play_target crx_fixed matches ..-1 run say CAMERA_RECOVERY_PROBE fixed=to-1"
     },
     {
       "on": "server",
       "action": "command",
-      "command": "execute if score cam_play_target crx_fixed matches 700..900 run say CAMERA_RECOVERY_PROBE fixed=preset-8"
+      "command": "execute if score cam_play_target crx_fixed matches 0..500 run say CAMERA_RECOVERY_PROBE fixed=0to500"
     },
     {
       "on": "server",
       "action": "command",
-      "command": "execute if score cam_play_target crx_fixed matches 901..999 run say CAMERA_RECOVERY_PROBE fixed=9-to-10"
+      "command": "execute if score cam_play_target crx_fixed matches 501..699 run say CAMERA_RECOVERY_PROBE fixed=501to699"
     },
     {
       "on": "server",
       "action": "command",
-      "command": "execute if score cam_play_target crx_fixed matches 1000..1100 run say CAMERA_RECOVERY_PROBE fixed=baseline-10"
+      "command": "execute if score cam_play_target crx_fixed matches 700..900 run say CAMERA_RECOVERY_PROBE fixed=700to900"
     },
     {
       "on": "server",
       "action": "command",
-      "command": "execute if score cam_play_target crx_fixed matches 1101.. run say CAMERA_RECOVERY_PROBE fixed=above-11"
+      "command": "execute if score cam_play_target crx_fixed matches 901..999 run say CAMERA_RECOVERY_PROBE fixed=901to999"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target crx_fixed matches 1000..1100 run say CAMERA_RECOVERY_PROBE fixed=1000to1100"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target crx_fixed matches 1101.. run say CAMERA_RECOVERY_PROBE fixed=1101to"
     },
     {
       "on": "server",
@@ -332,12 +352,27 @@
     {
       "on": "server",
       "action": "command",
-      "command": "execute if score cam_play_target crx_restored matches 1000..1100 run say CAMERA_RECOVERY_CHECK preset-pos-x=back-at-10"
+      "command": "execute if score cam_play_target crx_restored matches ..999 run say CAMERA_RECOVERY_PROBE restored=to999"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target crx_restored matches 1000..1100 run say CAMERA_RECOVERY_PROBE restored=1000to1100"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target crx_restored matches 1101.. run say CAMERA_RECOVERY_PROBE restored=1101to"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target crx_base = cam_play_target crx_restored run say CAMERA_RECOVERY_CHECK preset-pos-x=matches-baseline"
     },
     {
       "on": "server",
       "action": "wait_for_log",
-      "pattern": "CAMERA_RECOVERY_CHECK preset-pos-x=back-at-10",
+      "pattern": "CAMERA_RECOVERY_CHECK preset-pos-x=matches-baseline",
       "timeout": 10
     },
     {
