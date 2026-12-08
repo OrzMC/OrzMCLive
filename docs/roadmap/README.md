@@ -60,7 +60,7 @@ C. 不授予摄像机账号 OP、不暴露 RCON 的受限程序化控制和异�
 
 **设计基线：** [ADR-0005](../decisions/0005-streaming-health-and-acceptance.md)（已批准 A1–A4、采纳 D1–D7）与 [P1 验证计划](../architecture/p1-streaming-validation.md)。
 
-**当前进度：** L2 已实现于 `streaming/`（只读 obs-websocket 探测、零依赖、离线测试与 CI）；L3/L4 已获授权，等待测试账号与自有机器/runner。
+**当前进度：** L1 已批准；L2 已实现于 `streaming/`（只读 obs-websocket 探测、本地回环实验台、ffprobe 观众端探针骨架、零依赖、离线测试与 CI）。L3/L4 已获授权，等待测试账号与自有机器/runner（ADR-0005 附录 B）。
 
 **待决策：** 72h 执行载体（单个 GitHub Actions job 上限 6 小时）、Bilibili 平台层健康信号来源、观众端探测方式、可接受的中断门槛、是否允许真实账号推流。
 **退出条件：** 五层健康指标在双平台上都有数据且能识别“假在推”；故障注入矩阵全部有检测与恢复证据；控制平面不可用不影响媒体路径；长稳达到约定时长与门槛；证据不含任何凭证。

@@ -33,6 +33,15 @@
 
 未获 L2 之前不新增任何 OBS/推流实现代码；未获 L3 之前不向真实平台推流；未获 L4 之前不启动长稳测试。
 
+已完成（L1 + L2，2026-12-08）：
+
+- `streaming/probe`：只读 obs-websocket 5.x 探测（`GetVersion`/`GetStats`/`GetStreamStatus`），输出分层 JSONL 与 `ok | not-streaming | degraded` 判定。
+- `streaming/lab`：用可编排的 mock obs-websocket 做 CLI 端到端与多采样判定（`bytes-stalled` 可被识别），不接触 OBS 或平台。
+- `streaming/viewer`：ffprobe/ffmpeg 观众端探针骨架（元信息 + 窗口帧数），URL 只经 argv 传入且日志脱敏，可判定 `unreachable | no-video | stalled | ok`。
+- CI：`Streaming Probe CI` 离线运行全部测试（安装 ffmpeg 后 viewer 集成为真实执行，非 skip）。
+
+仍待输入（L3/L4）：测试账号与密钥注入方式、Bilibili 观众端入口、独立网络位置的探针主机、长稳机器与时间窗口。见 ADR-0005 附录 B。
+
 ## 3. 分层健康指标（定义草案）
 
 | 层 | 指标 | 采集方式 | 判定口径 |
