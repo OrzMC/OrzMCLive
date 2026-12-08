@@ -216,7 +216,7 @@ jobs:
           - camera-recovery-operator-clear
           - camera-recovery-target-offline
           - camera-recovery-preset-playback
-          - camera-recovery-respawn-repro
+          - camera-recovery-target-respawn
     steps:
       - uses: actions/checkout@v4
         with:

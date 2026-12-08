@@ -135,6 +135,27 @@ final class PlayerSnapshot {
         target.setHealth(Math.max(0.1, Math.min(health, upperBound)));
 
         target.setFlying(asBoolean(data.get("flying"), false) && target.getAllowFlight());
+        showHiddenState(target);
+    }
+
+    /**
+     * Restores only the state that decides whether the player can play normally again. Used after a respawn,
+     * where the snapshot inventory, health, food, experience and position must not be rolled back: the death
+     * penalty has to stay in effect and the player has to keep the respawn point.
+     */
+    static void restoreControlState(CameraRecoveryPlugin plugin, Player target, Map<String, Object> data) {
+        GameMode gameMode = gameModeOf(data.get("gameMode"));
+        if (gameMode != null) target.setGameMode(gameMode);
+        target.setInvisible(asBoolean(data.get("invisible"), false));
+        target.setCollidable(asBoolean(data.get("collidable"), true));
+        target.setGravity(asBoolean(data.get("gravity"), true));
+        target.setAllowFlight(asBoolean(data.get("allowFlight"), false));
+        target.setFlying(false);
+        target.setInvulnerable(asBoolean(data.get("invulnerable"), false));
+        showHiddenState(target);
+    }
+
+    private static void showHiddenState(Player target) {
         // Remove only CameraOperator's own hide-player state.
         org.bukkit.plugin.Plugin camera = Bukkit.getPluginManager().getPlugin("CameraOperator");
         if (camera != null) {
@@ -150,12 +171,7 @@ final class PlayerSnapshot {
      */
     static List<String> verify(CameraRecoveryPlugin plugin, Player target, Map<String, Object> data) {
         String session = String.valueOf(data.get("id"));
-        List<String> mismatches = new ArrayList<>();
-        GameMode expectedMode = gameModeOf(data.get("gameMode"));
-        if (expectedMode != null && target.getGameMode() != expectedMode) mismatches.add("gameMode");
-        if (target.isInvisible() != asBoolean(data.get("invisible"), false)) mismatches.add("invisible");
-        // Server join protection sets invulnerable for a short window, so only a missing granted flag is an error.
-        if (asBoolean(data.get("invulnerable"), false) && !target.isInvulnerable()) mismatches.add("invulnerable");
+        List<String> mismatches = verifyControlState(data, target);
         if (target.getFoodLevel() != asInt(data.get("food"), 20)) mismatches.add("food");
         if (target.getLevel() != asInt(data.get("level"), 0)) mismatches.add("level");
         if (Math.abs(target.getHealth() - asDouble(data.get("health"), target.getHealth())) > 1.0E-6) {
@@ -175,6 +191,24 @@ final class PlayerSnapshot {
         if (mismatchBlob(data.get("offhand"), itemBlob(target.getInventory().getItemInOffHand()))) {
             mismatches.add("offhand");
         }
+        return mismatches;
+    }
+
+    /**
+     * Compares only the control-state fields that a respawn recovery restores. Position, inventory, health,
+     * food and experience are intentionally excluded so a death penalty is never rolled back.
+     */
+    static List<String> verifyControlState(Map<String, Object> data, Player target) {
+        List<String> mismatches = new ArrayList<>();
+        GameMode expectedMode = gameModeOf(data.get("gameMode"));
+        if (expectedMode != null && target.getGameMode() != expectedMode) mismatches.add("gameMode");
+        if (target.isInvisible() != asBoolean(data.get("invisible"), false)) mismatches.add("invisible");
+        if (target.isCollidable() != asBoolean(data.get("collidable"), true)) mismatches.add("collidable");
+        if (target.hasGravity() != asBoolean(data.get("gravity"), true)) mismatches.add("gravity");
+        if (target.getAllowFlight() != asBoolean(data.get("allowFlight"), false)) mismatches.add("allowFlight");
+        // Server join protection and respawn grace set invulnerable for a short window, so only a missing
+        // granted flag is an error.
+        if (asBoolean(data.get("invulnerable"), false) && !target.isInvulnerable()) mismatches.add("invulnerable");
         return mismatches;
     }
 

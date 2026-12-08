@@ -1,6 +1,7 @@
 package cn.jokerhub.orzmc.camerarecovery;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -8,6 +9,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -198,6 +200,81 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
             store.save(targeted);
             getLogger().info("CAMERA_RECOVERY_TARGET_OFFLINE session=" + targeted.get("id")
                     + " target=" + departed + " phase=RECOVERY_PENDING");
+        }
+    }
+
+    /**
+     * A camera player can die (a command such as {@code /kill} ignores spectator invulnerability). The respawn
+     * event is the only place where that is observable, and the recovery deliberately restores control state
+     * only: the death penalty and the respawn point stay in effect (ADR-0003 option B).
+     */
+    @EventHandler
+    public void onRespawn(PlayerRespawnEvent event) {
+        Player player = event.getPlayer();
+        Map<String, Object> session = store.byTarget(player.getUniqueId());
+        if (session == null) return;
+        Location respawn = event.getRespawnLocation().clone();
+        getLogger().info("CAMERA_RECOVERY_RESPAWN target=" + player.getUniqueId()
+                + " session=" + session.get("id")
+                + " phase=" + session.get("phase")
+                + " respawn=" + formatLocation(respawn));
+        // Let the client finish the respawn before changing mode and visibility.
+        Bukkit.getScheduler().runTask(this, () -> recoverAfterRespawn(player, respawn));
+    }
+
+    private void recoverAfterRespawn(Player target, Location respawn) {
+        Map<String, Object> session = store.byTarget(target.getUniqueId());
+        if (session == null) {
+            getLogger().info("CAMERA_RECOVERY_RESPAWN_SKIPPED target=" + target.getUniqueId() + " reason=no-pending-session");
+            return;
+        }
+        if ("RESTORED".equals(session.get("phase"))) {
+            getLogger().info("CAMERA_RECOVERY_RESPAWN_SKIPPED session=" + session.get("id") + " reason=already-restored");
+            return;
+        }
+        if (!target.isOnline()) {
+            getLogger().info("CAMERA_RECOVERY_RESPAWN_SKIPPED session=" + session.get("id") + " reason=target-offline");
+            return;
+        }
+        Player operator = playerOf(session.get("operator"));
+        if (operator != null) releaseUpstream(operator, session, "target-respawn");
+        else getLogger().warning("CAMERA_RECOVERY_RESPAWN_UPSTREAM_SKIPPED session=" + session.get("id")
+                + " reason=operator-offline");
+        getLogger().info("CAMERA_RECOVERY_RESTORE_START session=" + session.get("id")
+                + " target=" + target.getUniqueId() + " reason=target-respawn scope=control-state");
+        try {
+            PlayerSnapshot.restoreControlState(this, target, session);
+            // Keep the respawn point instead of rolling the position back to the pre-death snapshot.
+            if (respawn.getWorld() != null && respawn.distanceSquared(target.getLocation()) > 0.05) {
+                target.teleport(respawn);
+            }
+            List<String> mismatches = PlayerSnapshot.verifyControlState(session, target);
+            getLogger().info("CAMERA_RECOVERY_VERIFY session=" + session.get("id")
+                    + " reason=target-respawn scope=control-state"
+                    + " match=" + mismatches.isEmpty()
+                    + " gameMode=" + target.getGameMode()
+                    + " expectedGameMode=" + session.get("gameMode")
+                    + " invisible=" + target.isInvisible()
+                    + " collidable=" + target.isCollidable()
+                    + " gravity=" + target.hasGravity()
+                    + " allowFlight=" + target.getAllowFlight()
+                    + " pos=" + formatLocation(target.getLocation())
+                    + " mismatch=" + (mismatches.isEmpty() ? "none" : String.join(",", mismatches)));
+            if (!mismatches.isEmpty()) {
+                throw new IllegalStateException("post-respawn verification failed: " + String.join(",", mismatches));
+            }
+            session.put("phase", "RESTORED");
+            session.put("respawnedAt", System.currentTimeMillis());
+            session.put("restoreReason", "target-respawn");
+            store.save(session);
+            target.sendMessage("Camera recovery restored your player mode after respawn.");
+            getLogger().info("CAMERA_RECOVERY_RESTORED session=" + session.get("id")
+                    + " target=" + target.getUniqueId() + " reason=target-respawn scope=control-state");
+        } catch (RuntimeException exception) {
+            session.put("phase", "RECOVERY_PENDING");
+            store.save(session);
+            getLogger().log(Level.SEVERE, "Camera respawn recovery failed; session retained for retry."
+                    + " session=" + session.get("id"), exception);
         }
     }
 
