@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { startMockObsServer } from '../probe/testing/mock-obs-server.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -36,32 +40,41 @@ function runCli(args, { url, password } = {}) {
   });
 }
 
-/** Runs `watch`, collects `want` JSONL samples, then stops the CLI. */
-function runWatchUntilSamples(args, { url, password, want }) {
-  return new Promise((resolvePromise) => {
-    const child = spawn(process.execPath, [CLI, ...args], {
-      env: { ...process.env, OBS_WEBSOCKET_URL: url, OBS_WEBSOCKET_PASSWORD: password ?? '' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    const samples = [];
-    let buffer = '';
-    let stderr = '';
-    child.stdout.on('data', (chunk) => {
-      buffer += chunk;
-      let index;
-      while ((index = buffer.indexOf('\n')) >= 0) {
-        const line = buffer.slice(0, index).trim();
-        buffer = buffer.slice(index + 1);
-        if (!line) continue;
-        samples.push(JSON.parse(line));
-        if (samples.length >= want) {
-          child.kill('SIGTERM');
-        }
-      }
-    });
-    child.stderr.on('data', (chunk) => { stderr += chunk; });
-    child.on('close', (code, signal) => resolvePromise({ code, signal, samples, stderr }));
+/**
+ * Runs `watch` with --out and polls the JSONL file, so the assertions do not depend on
+ * stdout flushing behaviour on the runner. Returns the child's stderr for diagnostics.
+ */
+async function runWatchUntilSamples(args, { url, password, want, timeoutMs = 20000 }) {
+  const dir = mkdtempSync(join(tmpdir(), 'orzmc-lab-'));
+  const out = join(dir, 'samples.jsonl');
+  const child = spawn(process.execPath, [CLI, ...args, '--out', out], {
+    env: { ...process.env, OBS_WEBSOCKET_URL: url, OBS_WEBSOCKET_PASSWORD: password ?? '' },
+    stdio: ['ignore', 'ignore', 'pipe'],
   });
+  let stderr = '';
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+
+  const deadline = Date.now() + timeoutMs;
+  let samples = [];
+  try {
+    while (Date.now() < deadline) {
+      await delay(100);
+      try {
+        const text = readFileSync(out, 'utf8');
+        samples = text.split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
+      } catch {
+        samples = [];
+      }
+      if (samples.length >= want) break;
+      if (child.exitCode !== null) break;
+    }
+  } finally {
+    if (child.exitCode === null) child.kill('SIGTERM');
+    const closed = once(child, 'close').catch(() => {});
+    await Promise.race([closed, delay(5000)]);
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return { samples, stderr, exitCode: child.exitCode };
 }
 
 test('once reports not-streaming with exit code 2 when the output is inactive', async () => {
@@ -102,7 +115,7 @@ test('once reports ok with exit code 0 for a healthy push', async () => {
   }
 });
 
-test('watch detects a stalled byte counter on the second sample', async () => {
+test('watch detects a stalled byte counter on the second sample', { timeout: 40000 }, async () => {
   const server = await startMockObsServer({
     password: PASSWORD,
     responses: {
@@ -121,7 +134,7 @@ test('watch detects a stalled byte counter on the second sample', async () => {
       password: PASSWORD,
       want: 2,
     });
-    assert.equal(result.samples.length, 2, result.stderr);
+    assert.equal(result.samples.length, 2, `samples=${JSON.stringify(result.samples)} stderr=${result.stderr}`);
     assert.equal(result.samples[0].verdict.status, 'ok');
     assert.equal(result.samples[1].verdict.status, 'degraded');
     assert.ok(result.samples[1].verdict.reasons.includes('bytes-stalled'));
@@ -131,7 +144,7 @@ test('watch detects a stalled byte counter on the second sample', async () => {
   }
 });
 
-test('watch keeps ok while bytes advance', async () => {
+test('watch keeps ok while bytes advance', { timeout: 40000 }, async () => {
   const server = await startMockObsServer({
     password: PASSWORD,
     responses: {
@@ -150,7 +163,7 @@ test('watch keeps ok while bytes advance', async () => {
       password: PASSWORD,
       want: 3,
     });
-    assert.equal(result.samples.length, 3, result.stderr);
+    assert.equal(result.samples.length, 3, `samples=${JSON.stringify(result.samples)} stderr=${result.stderr}`);
     assert.deepEqual(result.samples.map((sample) => sample.verdict.status), ['ok', 'ok', 'ok']);
   } finally {
     await server.close();
