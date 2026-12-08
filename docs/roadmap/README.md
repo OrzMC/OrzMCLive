@@ -94,3 +94,18 @@ P0 剩余：
 2. 纯客户端重连与进程内真实重启：固定版本 fukurou 不支持，已用等价路径覆盖并记录偏差（`docs/architecture/isolated-test-harness.md` §8）。
 3. 多摄像机：上游 CameraOperator 2.1.1 只支持单组全局 operator/camera pair，P0 明确不支持。
 4. P0 技术路线批准（用户）与生产部署批准（未批准，禁止将真实玩家投入生产）。
+
+## 隐私退出（ADR-0004，已实现）
+
+- 采纳选项 C：`config.yml` 管理员名单（`optout.uuids` / `optout.names`）+ 玩家自助 `/camera-recovery optout|optin`，状态存 `optout.yml`。
+- `start` 命中排除状态即拒绝（`START_REJECTED reason=target-opted-out source=config|self`），不分配摄像机、不写账本。
+- 会话进行中目标退出：立即释放上游并恢复目标，会话置 `RESTORED`（`reason=target-optout`）。
+- 隔离验证：[Run #47998634033](https://github.com/OrzMC/OrzMCLive/actions/runs/47998634033)（10/10 job 全绿，场景 `camera-recovery-privacy-optout`）。
+- 未覆盖：`optout.yml` 跨进程持久化、原版 `/spectate` 是否遵守同一名单、与控制平面（P2/P3）同步。
+
+P0 剩余（在隐私实现之后）：
+
+1. P0 技术路线批准（用户）—— 需在评审后明确。
+2. 生产部署批准（未批准）。
+3. 纯客户端重连 / 进程内真实重启：框架限制，已用等价路径覆盖并记录偏差。
+4. 多摄像机：上游只支持单组全局 pair，明确不支持。
