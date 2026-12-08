@@ -1,0 +1,204 @@
+{
+  "name": "Camera recovery P0 T9: a non-OP operator holding only the documented permissions can recover the target",
+  "tags": [
+    "camera-recovery",
+    "least-privilege",
+    "permissions",
+    "p0",
+    "t9"
+  ],
+  "isolation": "fresh-server",
+  "timeout": 420,
+  "players": [
+    {
+      "name": "cam_perm_op",
+      "op": false
+    },
+    {
+      "name": "cam_perm_target",
+      "op": false
+    },
+    {
+      "name": "cam_perm_intruder",
+      "op": false
+    }
+  ],
+  "steps": [
+    {
+      "on": "server",
+      "action": "command",
+      "command": "permissionfixture apply cam_perm_op"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "PERMISSION_FIXTURE_GRANTED player=cam_perm_op op=false cameraoperator.admin=true orzmc.camera.manage=true",
+      "timeout": 60
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "scoreboard objectives add crg_base dummy"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "scoreboard objectives add crg_now dummy"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "gamemode survival cam_perm_target"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "tp cam_perm_target 10 -60 8 180 0"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "give cam_perm_target minecraft:diamond 3"
+    },
+    {
+      "action": "wait",
+      "seconds": 2
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute store result score cam_perm_target crg_base run data get entity cam_perm_target playerGameType"
+    },
+    {
+      "on": "cam_perm_intruder",
+      "action": "chat",
+      "text": "/camera-recovery start cam_perm_target"
+    },
+    {
+      "on": "cam_perm_intruder",
+      "action": "wait_for_log",
+      "pattern": "(?i)(do not have permission|unknown or incomplete command)",
+      "timeout": 10
+    },
+    {
+      "on": "cam_perm_intruder",
+      "action": "chat",
+      "text": "/cam camera clear"
+    },
+    {
+      "on": "cam_perm_intruder",
+      "action": "wait_for_log",
+      "pattern": "(?i)(do not have permission|unknown or incomplete command)",
+      "timeout": 10
+    },
+    {
+      "on": "server",
+      "action": "assert_no_log",
+      "pattern": "CAMERA_RECOVERY_START session="
+    },
+    {
+      "on": "cam_perm_op",
+      "action": "chat",
+      "text": "/camera-recovery start cam_perm_target"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_START session=",
+      "timeout": 15
+    },
+    {
+      "on": "cam_perm_target",
+      "action": "wait_for_log",
+      "pattern": "(?i)ahora eres la c.mara de emisi.n",
+      "timeout": 15
+    },
+    {
+      "on": "cam_perm_target",
+      "action": "screenshot",
+      "name": "target-camera-with-non-op-operator"
+    },
+    {
+      "on": "cam_perm_op",
+      "action": "chat",
+      "text": "/camera-recovery status"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_STATUS.*phase=ACTIVE.*sessions=1",
+      "timeout": 10
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "kick cam_perm_op operator-disconnect-least-privilege"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_QUIT_LOOKUP.*operatorSession=[0-9a-fA-F]{8}-",
+      "timeout": 15
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_RELEASE_DISPATCH.*reason=operator-quit.*dispatched=true",
+      "timeout": 15
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_VERIFY.*reason=operator-quit.*match=true",
+      "timeout": 15
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_RESTORED.*reason=operator-quit",
+      "timeout": 15
+    },
+    {
+      "on": "cam_perm_target",
+      "action": "wait_for_log",
+      "pattern": "(?i)camera recovery restored your original player state",
+      "timeout": 15
+    },
+    {
+      "action": "wait",
+      "seconds": 2
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute store result score cam_perm_target crg_now run data get entity cam_perm_target playerGameType"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_perm_target crg_base = cam_perm_target crg_now run say CAMERA_RECOVERY_CHECK least-privilege-gamemode=matches-baseline"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_CHECK least-privilege-gamemode=matches-baseline",
+      "timeout": 10
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if data entity cam_perm_target Inventory[{id:\"minecraft:diamond\",count:3}] run say CAMERA_RECOVERY_CHECK least-privilege-inventory=diamond-3"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_CHECK least-privilege-inventory=diamond-3",
+      "timeout": 10
+    },
+    {
+      "on": "cam_perm_target",
+      "action": "screenshot",
+      "name": "target-restored-with-non-op-operator"
+    }
+  ]
+}

@@ -3,14 +3,17 @@ name: Camera Recovery Adapter CI
 on:
   pull_request:
     paths:
+      - 'plugin/permission-fixture/**'
       - 'plugin/camera-bridge/**'
       - 'game-test/scenarios/camera-recovery-*.json'
+      - 'game-test/fixtures/permission-fixture/**'
       - 'game-test/fixtures/cameraoperator/**'
       - '.github/workflows/camera-recovery-adapter.yml'
   push:
     branches:
       - feat/cameraoperator-recovery-adapter
     paths:
+      - 'plugin/permission-fixture/**'
       - 'plugin/camera-bridge/**'
       - 'game-test/scenarios/camera-recovery-*.json'
       - '.github/workflows/camera-recovery-adapter.yml'
@@ -202,6 +205,102 @@ jobs:
           check 'CAMERA_RECOVERY_VERIFY.*reason=target-rejoin.*match=true gameMode=CREATIVE.*mismatch=none' 'target-rejoin restore passed state verification'
           check 'CAMERA_RECOVERY_RESTORED.*reason=target-rejoin' 'target-rejoin restore completed'
           check 'CAMERA_RECOVERY_LEDGER_SAVED.*phase=RESTORED' 'session reached the terminal RESTORED phase'
+
+  paper-least-privilege:
+    name: Paper 26.2 least privilege (non-OP operator with explicit permissions)
+    needs: build-and-unit-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Download adapter jar
+        uses: actions/download-artifact@v4
+        with:
+          name: orzmc-camera-recovery-plugin
+          path: plugin/camera-bridge/target
+
+      - name: Verify CameraOperator fixture checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR="game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar"
+          test -s "$JAR"
+          echo "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f  $JAR" | sha256sum --check
+
+      - name: Build the test-only permission fixture
+        working-directory: plugin/permission-fixture
+        run: mvn --batch-mode --no-transfer-progress clean package
+
+      - name: Assemble isolated plugin directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s plugin/camera-bridge/target/OrzMCCameraRecovery.jar
+          test -s plugin/permission-fixture/target/OrzMCPermissionFixture.jar
+          mkdir -p "$RUNNER_TEMP/camera-permission-plugins"
+          cp game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar "$RUNNER_TEMP/camera-permission-plugins/"
+          cp plugin/camera-bridge/target/OrzMCCameraRecovery.jar "$RUNNER_TEMP/camera-permission-plugins/"
+          cp plugin/permission-fixture/target/OrzMCPermissionFixture.jar "$RUNNER_TEMP/camera-permission-plugins/"
+
+      - name: Run isolated Paper 26.2 least-privilege scenario
+        id: fukurou
+        uses: morinoparty/fukurou@d2834e454bd6541db83bb646465f3ef565b0675c
+        with:
+          accept-eula: "true"
+          minecraft-version: "26.2"
+          paper-channel: stable
+          java-version: "25"
+          scenario-file: game-test/scenarios/camera-recovery-least-privilege.json
+          plugins-dir: ${{ runner.temp }}/camera-permission-plugins
+          plugins: |
+            CameraOperator-Spigot-2.1.1.jar
+            OrzMCCameraRecovery.jar
+            OrzMCPermissionFixture.jar
+          server-files: game-test/fixtures/permission-fixture
+          artifact-name: orzmc-camera-recovery-least-privilege-paper-26.2
+          retention-days: 7
+
+      - name: Assert no player in this job was an operator
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/fukurou-out/logs/sessions/0/server.log"
+          test -s "$LOG"
+          grep -E 'PERMISSION_FIXTURE_(GRANTED|NO_GRANT)' "$LOG" | sed 's/^/  /'
+          if grep -qE 'Made .* a server operator' "$LOG"; then
+            echo "::error::a player was opped in the least-privilege job"
+            exit 1
+          fi
+          grep -qE 'PERMISSION_FIXTURE_GRANTED player=cam_perm_op op=false cameraoperator.admin=true orzmc.camera.manage=true' "$LOG"
+          grep -qE 'PERMISSION_FIXTURE_NO_GRANT player=cam_perm_intruder' "$LOG"
+
+      - name: Record least-privilege summary
+        if: always()
+        env:
+          RESULT: ${{ steps.fukurou.outputs.result }}
+          SUMMARY: ${{ steps.fukurou.outputs.tests-summary }}
+          ARTIFACT: ${{ steps.fukurou.outputs.artifact-name }}
+        run: |
+          {
+            echo "## Camera recovery adapter — least privilege"
+            echo
+            echo "- Paper: 26.2 stable / Java 25"
+            echo "- Players: all three are non-OP; cam_perm_op holds only cameraoperator.admin and orzmc.camera.manage"
+            echo "- Result: ${RESULT:-unavailable}"
+            echo "- Tests: ${SUMMARY:-unavailable}"
+            echo "- Artifact: ${ARTIFACT:-unavailable}"
+            echo "- Environment: ephemeral GitHub-hosted Paper server; no production connection"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   paper-regression:
     name: Paper 26.2 ${{ matrix.scenario }}
