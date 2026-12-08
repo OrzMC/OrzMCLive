@@ -125,7 +125,7 @@
 
 ### 仍未覆盖
 
-- `optout.yml` 跨进程重启后的持久化（与账本 T5 同法可用 `server-files` 搬运，但尚未执行）。
+- `optout.yml` 跨进程重启持久化已覆盖：Run #47999717586 的 paper-privacy-persist job 由第一个进程写入自助排除行，抽取后注入第二个全新进程；冷启动日志为 `CAMERA_RECOVERY_OPTOUT_READY … selfRows=1`，`start` 仍被拒绝（`source=self`），之后 `optin` 才允许分配。
 - 原版 `/spectate` 路径是否也应遵守同一排除名单（本 ADR 不覆盖）。
 - 排除状态与控制平面（P2/P3）的同步；未来必须读同一份状态。
 - 排除名单规模与运维成本未评估。
