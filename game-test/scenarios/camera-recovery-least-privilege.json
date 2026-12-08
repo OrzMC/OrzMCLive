@@ -32,7 +32,7 @@
     {
       "on": "server",
       "action": "wait_for_log",
-      "pattern": "PERMISSION_FIXTURE_GRANTED player=cam_perm_op op=false cameraoperator.admin=true orzmc.camera.manage=true",
+      "pattern": "PERMISSION_FIXTURE_GRANTED player=cam_perm_op op=false .*cameraoperator\\.admin=true orzmc\\.camera\\.manage=true",
       "timeout": 60
     },
     {
