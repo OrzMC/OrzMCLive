@@ -144,7 +144,7 @@ cd streaming
 node --test lab
 ```
 
-覆盖的场景（每个都断言退出码与判定结果）：
+覆盖的场景（CLI 端到端用 `once`，多采样判定用进程内 `connect` + `evaluate`，两者都走真实协议）：
 
 | 场景 | 期望 |
 |---|---|
