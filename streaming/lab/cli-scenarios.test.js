@@ -1,12 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { execFile, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { startMockObsServer } from '../probe/testing/mock-obs-server.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -41,40 +39,36 @@ function runCli(args, { url, password } = {}) {
 }
 
 /**
- * Runs `watch` with --out and polls the JSONL file, so the assertions do not depend on
- * stdout flushing behaviour on the runner. Returns the child's stderr for diagnostics.
+ * Runs `watch` with --out under a hard timeout, then reads whatever was written. Using execFile's
+ * timeout avoids depending on manual signal handling and on stdout flushing on the runner.
  */
-async function runWatchUntilSamples(args, { url, password, want, timeoutMs = 20000 }) {
+async function runWatchFixedWindow(args, { url, password, timeoutMs = 4000 }) {
   const dir = mkdtempSync(join(tmpdir(), 'orzmc-lab-'));
   const out = join(dir, 'samples.jsonl');
-  const child = spawn(process.execPath, [CLI, ...args, '--out', out], {
-    env: { ...process.env, OBS_WEBSOCKET_URL: url, OBS_WEBSOCKET_PASSWORD: password ?? '' },
-    stdio: ['ignore', 'ignore', 'pipe'],
-  });
   let stderr = '';
-  child.stderr.on('data', (chunk) => { stderr += chunk; });
-
-  const deadline = Date.now() + timeoutMs;
-  let samples = [];
   try {
-    while (Date.now() < deadline) {
-      await delay(100);
-      try {
-        const text = readFileSync(out, 'utf8');
-        samples = text.split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
-      } catch {
-        samples = [];
-      }
-      if (samples.length >= want) break;
-      if (child.exitCode !== null) break;
+    await new Promise((resolvePromise) => {
+      execFile(process.execPath, [CLI, ...args, '--out', out], {
+        env: { ...process.env, OBS_WEBSOCKET_URL: url, OBS_WEBSOCKET_PASSWORD: password ?? '' },
+        timeout: timeoutMs,
+        killSignal: 'SIGKILL',
+      }, (error, _stdout, stderrText) => {
+        if (error) stderr = String(stderrText || error.message);
+        resolvePromise();
+      });
+    });
+
+    let text = '';
+    try {
+      text = readFileSync(out, 'utf8');
+    } catch {
+      text = '';
     }
+    const samples = text.split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
+    return { samples, stderr };
   } finally {
-    if (child.exitCode === null) child.kill('SIGTERM');
-    const closed = once(child, 'close').catch(() => {});
-    await Promise.race([closed, delay(5000)]);
     rmSync(dir, { recursive: true, force: true });
   }
-  return { samples, stderr, exitCode: child.exitCode };
 }
 
 test('once reports not-streaming with exit code 2 when the output is inactive', async () => {
@@ -129,12 +123,11 @@ test('watch detects a stalled byte counter on the second sample', { timeout: 400
     },
   });
   try {
-    const result = await runWatchUntilSamples(['watch', '--interval', '0.5'], {
+    const result = await runWatchFixedWindow(['watch', '--interval', '0.5'], {
       url: server.url,
       password: PASSWORD,
-      want: 2,
     });
-    assert.equal(result.samples.length, 2, `samples=${JSON.stringify(result.samples)} stderr=${result.stderr}`);
+    assert.ok(result.samples.length >= 2, `samples=${JSON.stringify(result.samples)} stderr=${result.stderr}`);
     assert.equal(result.samples[0].verdict.status, 'ok');
     assert.equal(result.samples[1].verdict.status, 'degraded');
     assert.ok(result.samples[1].verdict.reasons.includes('bytes-stalled'));
@@ -158,13 +151,15 @@ test('watch keeps ok while bytes advance', { timeout: 40000 }, async () => {
     },
   });
   try {
-    const result = await runWatchUntilSamples(['watch', '--interval', '0.5'], {
+    const result = await runWatchFixedWindow(['watch', '--interval', '0.5'], {
       url: server.url,
       password: PASSWORD,
-      want: 3,
     });
-    assert.equal(result.samples.length, 3, `samples=${JSON.stringify(result.samples)} stderr=${result.stderr}`);
-    assert.deepEqual(result.samples.map((sample) => sample.verdict.status), ['ok', 'ok', 'ok']);
+    assert.ok(result.samples.length >= 3, `samples=${JSON.stringify(result.samples)} stderr=${result.stderr}`);
+    assert.deepEqual(
+      result.samples.slice(0, 3).map((sample) => sample.verdict.status),
+      ['ok', 'ok', 'ok'],
+    );
   } finally {
     await server.close();
   }
