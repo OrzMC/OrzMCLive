@@ -133,3 +133,50 @@ CI：[`.github/workflows/streaming-probe.yml`](../.github/workflows/streaming-pr
 - Node 22+ 内置 `WebSocket` 客户端与 `node:test`，无需安装依赖即可在本地与 CI 运行；
 - 便于对手写最小 mock 服务端做协议级测试，避免为了测试引入 WebSocket 库；
 - 与将来的技术栈解耦：探测工具只消费 obs-websocket 的 JSON 协议，可随时替换实现。
+
+## 10. 本地回环实验台（`streaming/lab`）
+
+用于在没有 OBS、也不接触真实平台的前提下，端到端验证探测 CLI 的行为。它用
+`probe/testing/mock-obs-server.js` 模拟 obs-websocket 5.x，支持按调用序号返回不同状态。
+
+```bash
+cd streaming
+node --test lab
+```
+
+覆盖的场景（每个都断言退出码与判定结果）：
+
+| 场景 | 期望 |
+|---|---|
+| 输出未激活 | `verdict.status=not-streaming`，退出码 2 |
+| 输出激活且字节增长 | `ok`，退出码 0 |
+| 输出激活但字节停滞 | 第二个采样点 `degraded` + `bytes-stalled`（证明「假在推」可被识别） |
+| OBS 不可达 | 退出码 3，stderr 明确 |
+| 非法参数 | 退出码 1 |
+
+这组用例是 L3 的前置：先证明判定逻辑可靠，再接入真实 OBS/平台。
+
+## 11. 观众端探针骨架（`streaming/viewer`）
+
+L3/L4 需要在**独立网络位置**确认观众端真的能读帧（ADR-0005 D3/D4）。本骨架只接受命令行传入的 URL，不内置任何平台地址。
+
+```bash
+cd streaming/viewer
+
+# 需要本机安装 ffmpeg/ffprobe
+node src/cli.js --url "rtmp://<host>/<app>/<stream>" --window 5
+node src/cli.js --url "file:///tmp/clip.mp4" --window 1 --out viewer.jsonl
+```
+
+判定：`unreachable`（无法打开）、`no-video`（没有视频流）、`stalled`（窗口内解码帧数不足）、`ok`。
+退出码：`0` 正常推进，`2` 不可达或停滞，`3` 工具缺失（ffprobe/ffmpeg 未安装）。
+
+输出字段：`at`、`target`（**已脱敏**，只保留 scheme+host）、`layer=viewer`、`reachable`、`codec`、`width`、`height`、`fps`、`videoStreams`、`framesRead`、`windowSeconds`、`verdict`。
+
+安全约定：
+
+- 原始 URL 绝不出现在日志、JSONL 或 artifact 中；`redactUrl` 会去掉 path 与 query（推流密钥常在 path 里）。
+- 只读：不做推流、不做平台 API 调用、不写远端。
+- 命令通过 `execFile` 参数数组传递，不经过 shell，避免注入。
+
+测试：`streaming/viewer/test`（脱敏、进度解析、判定分支、工具缺失、本地片段端到端）。CI 中若 runner 没有 ffmpeg，集成用例会自动 `skip` 并在日志中说明。

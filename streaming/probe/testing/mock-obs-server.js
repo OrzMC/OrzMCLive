@@ -13,6 +13,7 @@ export function startMockObsServer({ password = null, responses = {} } = {}) {
   const salt = randomBytes(8).toString('base64');
   const challenge = randomBytes(16).toString('base64');
   const requests = [];
+  const callCounts = new Map();
 
   const server = createServer((request, response) => {
     response.writeHead(426, { 'content-type': 'text/plain' });
@@ -20,6 +21,9 @@ export function startMockObsServer({ password = null, responses = {} } = {}) {
   });
 
   server.on('upgrade', (request, socket) => {
+    socket.on('error', () => {
+      // client aborted (for example a SIGTERM'd probe); ignore test-side resets
+    });
     const key = request.headers['sec-websocket-key'];
     if (!key) {
       socket.destroy();
@@ -84,14 +88,17 @@ export function startMockObsServer({ password = null, responses = {} } = {}) {
         const { requestType, requestId, requestData } = payload.d ?? {};
         requests.push({ requestType, requestData });
         const handler = responses[requestType];
-        if (!handler) {
+        const callIndex = callCounts.get(requestType) ?? 0;
+        callCounts.set(requestType, callIndex + 1);
+        const data = typeof handler === 'function' ? handler({ index: callIndex, requestData }) : handler;
+        if (!data) {
           reply({
             op: 7,
             d: { requestType, requestId, requestStatus: { result: false, code: 204, comment: 'no mock response' } },
           });
           return;
         }
-        reply({ op: 7, d: { requestType, requestId, requestStatus: { result: true, code: 100 }, responseData: handler } });
+        reply({ op: 7, d: { requestType, requestId, requestStatus: { result: true, code: 100 }, responseData: data } });
       }
     };
   });

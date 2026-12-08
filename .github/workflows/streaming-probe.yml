@@ -18,9 +18,9 @@ permissions:
 
 jobs:
   probe-tests:
-    name: Offline protocol and judgement tests
+    name: Offline protocol, judgement and lab tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,28 +31,42 @@ jobs:
           node-version: '24'
 
       - name: Show toolchain
-        run: node --version
+        run: |
+          node --version
+          (ffmpeg -version | head -1) || echo "ffmpeg not installed; viewer integration tests will skip"
+          (ffprobe -version | head -1) || echo "ffprobe not installed; viewer integration tests will skip"
 
       - name: Syntax check all sources
-        working-directory: streaming/probe
+        working-directory: streaming
         run: |
           set -euo pipefail
-          for file in src/*.js testing/*.js test/*.js; do
+          files=$(find . -name '*.js' -not -path '*/node_modules/*' | sort)
+          for file in $files; do
             node --check "$file"
           done
-          echo "checked $(ls src/*.js testing/*.js test/*.js | wc -l) files"
+          echo "checked $(echo "$files" | wc -l) files"
 
       - name: Run tests
-        working-directory: streaming/probe
+        working-directory: streaming
         run: node --test
 
-      - name: Smoke the CLI help
+      - name: Smoke the probe CLI
         working-directory: streaming/probe
         run: |
           set -euo pipefail
           node src/cli.js --help
           if node src/cli.js --unknown-flag > /dev/null 2>&1; then
-            echo "::error::CLI accepted an unknown flag"
+            echo "::error::probe CLI accepted an unknown flag"
+            exit 1
+          fi
+
+      - name: Smoke the viewer CLI
+        working-directory: streaming/viewer
+        run: |
+          set -euo pipefail
+          node src/cli.js --help
+          if node src/cli.js > /dev/null 2>&1; then
+            echo "::error::viewer CLI accepted a run without --url"
             exit 1
           fi
 
@@ -60,10 +74,12 @@ jobs:
         if: always()
         run: |
           {
-            echo "## Streaming probe (L2)"
+            echo "## Streaming probes (L2 / L3 skeleton)"
             echo
             echo "- Node.js 24, no third-party dependencies"
-            echo "- Offline: protocol tests run against a local mock obs-websocket server"
+            echo "- Offline: obs-websocket protocol tests run against a local mock server"
+            echo "- Lab: CLI end-to-end scenarios (ok / not-streaming / bytes-stalled / unreachable / bad flag)"
+            echo "- Viewer: redaction, ffprobe/ffmpeg parsing and local clip integration"
             echo "- No OBS install, no streaming credentials, no external platform calls"
-            echo "- Manual OBS/ffmpeg verification steps: streaming/README.md section 6"
+            echo "- Manual OBS/ffmpeg loopback verification: streaming/README.md section 6"
           } >> "$GITHUB_STEP_SUMMARY"
