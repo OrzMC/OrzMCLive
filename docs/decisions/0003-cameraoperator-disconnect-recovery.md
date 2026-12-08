@@ -128,3 +128,56 @@ CameraOperator 2.1.1 只有一组全局 `operatorId`/`cameraId`，`assignCamera`
 - **多会话/多摄像机**：上游只支持一组全局 pair，P0 明确不支持。
 - **性能与并发**：未评估。
 - **生产部署**：未批准；在用户明确批准前不得用于生产。
+
+---
+
+## Iteration 1–2 evidence（2026-12-08）
+
+- 运行：[Run #47959271082](https://github.com/OrzMC/OrzMCLive/actions/runs/47959271082)（7/7 job 全绿，Paper 26.2 build 135 / Java 25）
+- 本轮未修改适配器行为：只新增隔离场景，用来确认组合能力并复现一个尚未决策的缺陷。
+
+### T6 — 适配层会话内的预设镜头播放（PASS）
+
+场景 `game-test/scenarios/camera-recovery-preset-playback.json`：操作者保存固定机位与滑轨 → `/cam operator` → 适配层 `start` → 播放两类预设 → 踢出操作者 → 恢复。
+
+证据：
+
+- `CAMERA_RECOVERY_CHECK preset-fixed=camera-x-8`、`preset-fixed=camera-y-minus58`、`preset-fixed=height-changed`：摄像机玩家确实被移动到保存的机位（x=8、y=-58，且与基线高度不同）。
+- `CAMERA_RECOVERY_CHECK preset-slider=inside-path`：滑轨播放期间摄像机 x 位于路径区间内。
+- 恢复：`CAMERA_RECOVERY_VERIFY … reason=operator-quit match=true pos=10.50,-60.00,8.50 mismatch=none`、`CAMERA_RECOVERY_RESTORED reason=operator-quit`。
+- 服务端自证恢复后状态与基线一致：`preset-gamemode=matches-baseline`、`preset-pos-x=matches-baseline`、`preset-inventory=diamond-3`。
+
+结论：受限调用路径（适配层分配 + 操作者命令）不破坏 CameraOperator 2.1.1 的固定机位与滑轨能力，且断线恢复在该组合下成立。此前 B 类验证是裸用 `/cam`，本项补齐了“收口到适配层之后仍可用”的证据。
+
+### T7 — 目标死亡/重生不触发恢复（缺陷已复现，待决策）
+
+场景 `game-test/scenarios/camera-recovery-respawn-repro.json`：`gamerule immediate_respawn true` → 适配层 `start` → `/kill <target>` → 观察。
+
+证据（[Run #47959271082](https://github.com/OrzMC/OrzMCLive/actions/runs/47959271082)）：
+
+- `CAMERA_RECOVERY_REPRO assigned=spectator`：目标已作为摄像机玩家进入 spectator。
+- `cam_res_target was killed` 后自动重生。
+- `CAMERA_RECOVERY_REPRO respawn-gamemode=spectator-not-restored`：重生后目标仍为 spectator（同一场景内 `assert_no_log` 断言没有 `CAMERA_RECOVERY_RESTORE_START … reason=target-rejoin` 或 `RESTORED … reason=target-respawn`）。
+- `CAMERA_RECOVERY_STATUS … phase=ACTIVE sessions=1`：会话在重生后仍处于活动状态，账本没有被收敛。
+- 只有操作者退出后才恢复：`CAMERA_RECOVERY_VERIFY … reason=operator-quit match=true`、`CAMERA_RECOVERY_RESTORED reason=operator-quit`、`CAMERA_RECOVERY_REPRO recovered-only-after-operator-quit`。
+
+影响面：目标死亡/重生后到下一次触发（操作者退出、`clear`、插件禁用）之间，玩家会停留在被隐藏的 spectator 摄像机状态，且适配层不会主动恢复。
+
+根因：适配层只监听 `PlayerJoinEvent`/`PlayerQuitEvent`，没有 `PlayerRespawnEvent` 处理；`onJoin` 不覆盖重生。
+
+### 待决策：死亡/重生恢复语义
+
+| 选项 | 行为 | 代价 / 风险 |
+|---|---|---|
+| A 完全回滚 | 恢复位置、模式、可见性，并返还死亡前的物品栏 | 与“死亡掉落”冲突，存在刷物品与行为不可预期风险 |
+| B 只恢复控制状态（推荐） | 恢复游戏模式、可见性、碰撞/重力/飞行、位置到重生点或快照位置，**不返还**死亡掉落；账本置 `RESTORED` 并记录 `reason=target-respawn` | 需要明确“位置用重生点还是快照位置”的语义 |
+| C 死亡即终止会话 | 目标死亡时不恢复状态，只清理 CameraOperator 上游分配并把会话置为终态（`ABORTED`/`RESTORED`），等待玩家自行重生 | 玩家重生后可能仍是 spectator，需要额外模式修正 |
+
+实现前还需要确认：目标死亡时应释放上游 `cam camera clear` 的时机（死亡事件中调用是否安全）、死亡时的 HUD 与 spectator 残留、以及是否需要在 `PlayerRespawnEvent` 之后再对比一次状态。
+
+### 仍未覆盖
+
+- 跨维度恢复（目标在下界/末地被分配后断线）。
+- 摄像机账号最小权限（无 OP）。
+- 纯客户端重连、进程内真实重启（框架限制）。
+- 隐私退出/排除名单（requirements 第 33/50 行要求纳入首版，尚无设计与验证）。
