@@ -1,0 +1,69 @@
+name: Streaming Probe CI
+
+on:
+  pull_request:
+    paths:
+      - 'streaming/**'
+      - '.github/workflows/streaming-probe.yml'
+  push:
+    branches:
+      - feat/cameraoperator-recovery-adapter
+    paths:
+      - 'streaming/**'
+      - '.github/workflows/streaming-probe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe-tests:
+    name: Offline protocol and judgement tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Show toolchain
+        run: node --version
+
+      - name: Syntax check all sources
+        working-directory: streaming/probe
+        run: |
+          set -euo pipefail
+          for file in src/*.js testing/*.js test/*.js; do
+            node --check "$file"
+          done
+          echo "checked $(ls src/*.js testing/*.js test/*.js | wc -l) files"
+
+      - name: Run tests
+        working-directory: streaming/probe
+        run: node --test
+
+      - name: Smoke the CLI help
+        working-directory: streaming/probe
+        run: |
+          set -euo pipefail
+          node src/cli.js --help
+          if node src/cli.js --unknown-flag > /dev/null 2>&1; then
+            echo "::error::CLI accepted an unknown flag"
+            exit 1
+          fi
+
+      - name: Record summary
+        if: always()
+        run: |
+          {
+            echo "## Streaming probe (L2)"
+            echo
+            echo "- Node.js 24, no third-party dependencies"
+            echo "- Offline: protocol tests run against a local mock obs-websocket server"
+            echo "- No OBS install, no streaming credentials, no external platform calls"
+            echo "- Manual OBS/ffmpeg verification steps: streaming/README.md section 6"
+          } >> "$GITHUB_STEP_SUMMARY"
