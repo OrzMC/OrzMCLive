@@ -1,59 +1,225 @@
 {
   "name": "Camera recovery P0 T8: cross-dimension camera target is restored into the nether",
-  "tags": ["camera-recovery", "cross-dimension", "nether", "p0", "t8"],
+  "tags": [
+    "camera-recovery",
+    "cross-dimension",
+    "nether",
+    "p0",
+    "t8"
+  ],
   "isolation": "fresh-server",
   "timeout": 360,
   "players": [
-    { "name": "cam_dim_op", "op": true },
-    { "name": "cam_dim_target" }
+    {
+      "name": "cam_dim_op",
+      "op": true
+    },
+    {
+      "name": "cam_dim_target"
+    }
   ],
   "steps": [
-    { "on": "server", "action": "command", "command": "scoreboard objectives add crg_base dummy" },
-    { "on": "server", "action": "command", "command": "scoreboard objectives add crg_now dummy" },
-    { "on": "server", "action": "command", "command": "scoreboard objectives add crx_base dummy" },
-    { "on": "server", "action": "command", "command": "scoreboard objectives add crx_now dummy" },
-    { "on": "server", "action": "command", "command": "scoreboard objectives add cry_now dummy" },
-
-    { "on": "server", "action": "command", "command": "execute in minecraft:the_nether run fill -2 64 -2 2 64 2 minecraft:netherrack" },
-    { "on": "server", "action": "command", "command": "execute in minecraft:the_nether run tp cam_dim_target 0 65 0 0 0" },
-    { "on": "server", "action": "command", "command": "gamemode survival cam_dim_target" },
-    { "on": "server", "action": "command", "command": "give cam_dim_target minecraft:diamond 2" },
-    { "action": "wait", "seconds": 2 },
-
-    { "on": "server", "action": "command", "command": "execute store result score cam_dim_target crg_base run data get entity cam_dim_target playerGameType" },
-    { "on": "server", "action": "command", "command": "execute store result score cam_dim_target crx_base run data get entity cam_dim_target Pos[0]" },
-    { "on": "server", "action": "command", "command": "execute if data entity cam_dim_target {Dimension:\"minecraft:the_nether\"} run say CAMERA_RECOVERY_CHECK precondition=target-in-nether" },
-    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_CHECK precondition=target-in-nether", "timeout": 10 },
-
-    { "on": "cam_dim_op", "action": "chat", "text": "/camera-recovery start cam_dim_target" },
-    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_START session=", "timeout": 15 },
-    { "on": "cam_dim_target", "action": "wait_for_log", "pattern": "(?i)ahora eres la c.mara de emisi.n", "timeout": 15 },
-    { "action": "wait", "seconds": 1 },
-
-    { "on": "cam_dim_target", "action": "screenshot", "name": "target-camera-in-nether" },
-
-    { "on": "server", "action": "command", "command": "kick cam_dim_op operator-disconnect-cross-dimension" },
-    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_QUIT_LOOKUP.*operatorSession=[0-9a-fA-F]{8}-", "timeout": 15 },
-    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_VERIFY.*reason=operator-quit.*match=true", "timeout": 15 },
-    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_RESTORED.*reason=operator-quit", "timeout": 15 },
-    { "on": "cam_dim_target", "action": "wait_for_log", "pattern": "(?i)camera recovery restored your original player state", "timeout": 15 },
-    { "action": "wait", "seconds": 2 },
-
-    { "on": "server", "action": "command", "command": "execute if data entity cam_dim_target {Dimension:\"minecraft:the_nether\"} run say CAMERA_RECOVERY_CHECK dimension=restored-to-nether" },
-    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_CHECK dimension=restored-to-nether", "timeout": 10 },
-
-    { "on": "server", "action": "command", "command": "execute store result score cam_dim_target crx_now run data get entity cam_dim_target Pos[0]" },
-    { "on": "server", "action": "command", "command": "execute if score cam_dim_target crx_base = cam_dim_target crx_now run say CAMERA_RECOVERY_CHECK dimension-pos-x=matches-baseline" },
-    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_CHECK dimension-pos-x=matches-baseline", "timeout": 10 },
-
-    { "on": "server", "action": "command", "command": "execute store result score cam_dim_target cry_now run data get entity cam_dim_target Pos[1]" },
-    { "on": "server", "action": "command", "command": "execute if score cam_dim_target cry_now matches 64..66 run say CAMERA_RECOVERY_CHECK dimension-pos-y=platform" },
-    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_CHECK dimension-pos-y=platform", "timeout": 10 },
-
-    { "on": "server", "action": "command", "command": "execute store result score cam_dim_target crg_now run data get entity cam_dim_target playerGameType" },
-    { "on": "server", "action": "command", "command": "execute if score cam_dim_target crg_base = cam_dim_target crg_now run say CAMERA_RECOVERY_CHECK dimension-gamemode=matches-baseline" },
-    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_CHECK dimension-gamemode=matches-baseline", "timeout": 10 },
-
-    { "on": "cam_dim_target", "action": "screenshot", "name": "target-restored-in-nether" }
+    {
+      "on": "server",
+      "action": "command",
+      "command": "scoreboard objectives add crg_base dummy"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "scoreboard objectives add crg_now dummy"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "scoreboard objectives add crx_base dummy"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "scoreboard objectives add crx_now dummy"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "scoreboard objectives add cry_now dummy"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute in minecraft:the_nether run forceload add 0 0"
+    },
+    {
+      "action": "wait",
+      "seconds": 1
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute in minecraft:the_nether run fill 0 64 0 2 64 2 minecraft:netherrack"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute in minecraft:the_nether run tp cam_dim_target 1 65 1 0 0"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "gamemode survival cam_dim_target"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "give cam_dim_target minecraft:diamond 2"
+    },
+    {
+      "action": "wait",
+      "seconds": 2
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute store result score cam_dim_target crg_base run data get entity cam_dim_target playerGameType"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute store result score cam_dim_target crx_base run data get entity cam_dim_target Pos[0]"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if data entity cam_dim_target {Dimension:\"minecraft:the_nether\"} run say CAMERA_RECOVERY_CHECK precondition=target-in-nether"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_CHECK precondition=target-in-nether",
+      "timeout": 10
+    },
+    {
+      "on": "cam_dim_op",
+      "action": "chat",
+      "text": "/camera-recovery start cam_dim_target"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_START session=",
+      "timeout": 15
+    },
+    {
+      "on": "cam_dim_target",
+      "action": "wait_for_log",
+      "pattern": "(?i)ahora eres la c.mara de emisi.n",
+      "timeout": 15
+    },
+    {
+      "action": "wait",
+      "seconds": 1
+    },
+    {
+      "on": "cam_dim_target",
+      "action": "screenshot",
+      "name": "target-camera-in-nether"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "kick cam_dim_op operator-disconnect-cross-dimension"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_QUIT_LOOKUP.*operatorSession=[0-9a-fA-F]{8}-",
+      "timeout": 15
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_VERIFY.*reason=operator-quit.*match=true",
+      "timeout": 15
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_RESTORED.*reason=operator-quit",
+      "timeout": 15
+    },
+    {
+      "on": "cam_dim_target",
+      "action": "wait_for_log",
+      "pattern": "(?i)camera recovery restored your original player state",
+      "timeout": 15
+    },
+    {
+      "action": "wait",
+      "seconds": 2
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if data entity cam_dim_target {Dimension:\"minecraft:the_nether\"} run say CAMERA_RECOVERY_CHECK dimension=restored-to-nether"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_CHECK dimension=restored-to-nether",
+      "timeout": 10
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute store result score cam_dim_target crx_now run data get entity cam_dim_target Pos[0]"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_dim_target crx_base = cam_dim_target crx_now run say CAMERA_RECOVERY_CHECK dimension-pos-x=matches-baseline"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_CHECK dimension-pos-x=matches-baseline",
+      "timeout": 10
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute store result score cam_dim_target cry_now run data get entity cam_dim_target Pos[1]"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_dim_target cry_now matches 64..66 run say CAMERA_RECOVERY_CHECK dimension-pos-y=platform"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_CHECK dimension-pos-y=platform",
+      "timeout": 10
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute store result score cam_dim_target crg_now run data get entity cam_dim_target playerGameType"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_dim_target crg_base = cam_dim_target crg_now run say CAMERA_RECOVERY_CHECK dimension-gamemode=matches-baseline"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_CHECK dimension-gamemode=matches-baseline",
+      "timeout": 10
+    },
+    {
+      "on": "cam_dim_target",
+      "action": "screenshot",
+      "name": "target-restored-in-nether"
+    }
   ]
 }
