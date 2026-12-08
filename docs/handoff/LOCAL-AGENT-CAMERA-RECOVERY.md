@@ -313,3 +313,10 @@ All jobs green in [Run #47967021232](https://github.com/OrzMC/OrzMCLive/actions/
 - Known limitation: if a respawn recovery fails and stays `RECOVERY_PENDING`, a later target rejoin uses the full snapshot restore, which would roll back the inventory. Not verified; documented in ADR-0003.
 
 Next action: get a decision on ADR-0004 (recommended option C), implement it, and then request P0 exit review.
+
+## 14. 2026-12-08 final state (privacy opt-out implemented, P0 checklist)
+
+- Privacy exit implemented per [ADR-0004](../decisions/0004-camera-privacy-optout.md) (option C): administrator list in `config.yml`, self-service `/camera-recovery optout|optin` in `optout.yml`, `start` rejection with `reason=target-opted-out source=config|self`, and immediate release/restore when the active camera player opts out.
+- Opt-out persistence across a cold server start verified through a two-process job (`selfRows=1` on the new process, still rejected before `optin`).
+- Latest full run: [Run #47999717586](https://github.com/OrzMC/OrzMCLive/actions/runs/47999717586) — 11/11 jobs green. P0 exit checklist is recorded in `docs/roadmap/README.md`.
+- Remaining: owner approval of the technical route (and any production decision); multi-camera is unsupported upstream; pure client reconnect and in-process restart cannot be expressed with the pinned harness and are covered by equivalent paths.
