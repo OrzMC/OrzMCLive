@@ -1,6 +1,6 @@
 # ADR-0004：摄像机目标隐私退出与排除名单
 
-- Status: PROPOSED（待用户决策；尚未实现）
+- Status: ACCEPTED（用户于 2026-12-08 以“继续”批准推荐选项 C；已实现并通过隔离回归）
 - Date: 2026-12-08
 - Owners: OrzMC
 
@@ -51,7 +51,7 @@
 
 ## Decision
 
-待决策。推荐 **C**：配置名单 + 玩家自助命令，状态持久化到独立 `optout.yml`，`start` 拒绝并审计。
+采纳 **C**：配置名单 + 玩家自助命令，状态持久化到独立 `optout.yml`，`start` 拒绝并审计。
 
 ## Consequences
 
@@ -77,3 +77,55 @@
 4. 排除状态在插件禁用/服务器重启后保持。
 5. 非授权玩家不能修改他人的排除状态。
 6. 每个场景都包含服务端日志断言；不得只用聊天消息作为通过证据。
+
+---
+
+## Implementation（2026-12-08）
+
+实现位置：`plugin/camera-bridge`（`OptOutRegistry` + `CameraRecoveryPlugin`）。
+
+### 采用的语义（用户以"继续"批准选项 C；以下为落地默认值，如需调整请提出）
+
+| 问题 | 采用值 | 理由 |
+|---|---|---|
+| 排除粒度 | 永久，直到 `optin` | requirements 要求"可退出公开观察"；会话级语义尚未定义 |
+| 是否覆盖固定机位/滑轨 | 覆盖：所有通过适配层分配该玩家为独立摄像机玩家的会话都被拒绝 | 适配层只通过分配该玩家实现预设拍摄，统一拒绝最简单也最安全 |
+| 通知范围 | 仅操作者收到提示 + 服务端审计日志；不广播 | 广播"某人退出了观察"本身就是隐私泄露 |
+| 离线玩家 | 管理员可通过 `config.yml` 名单排除 | 满足"管理员可维护排除名单" |
+| 原版 `/spectate` | 不在本 ADR 范围 | 范围控制；需单独设计与决策 |
+
+### 命令与权限
+
+- `/camera-recovery optout` / `optin`（自己）：`orzmc.camera.optout`，`default: true`。
+- `/camera-recovery optout <player>` / `optin <player>`（管理员代为设置）：`orzmc.camera.manage`。
+- `/camera-recovery` 命令本身不再声明命令级 `permission`，由子命令分别校验；`status`/`clear`/`start` 仍需 `orzmc.camera.manage`。
+
+### 状态与持久化
+
+- `config.yml`：`optout.uuids`（优先）与 `optout.names`（名字兜底，改名会失效，仅作离线名单便利）。
+- `optout.yml`：`optedOut.<uuid>.{name,at,by}`，只写标量键，避免 `YamlConfiguration#set(path, Map)` 的内存 section 陷阱。
+- 审计日志：`CAMERA_RECOVERY_OPTOUT_READY`、`CAMERA_RECOVERY_OPTOUT_CHANGED target=… name=… optedOut=… by=self|<uuid> changed=… effective=…`、`CAMERA_RECOVERY_OPTOUT_ENDS_SESSION`、`CAMERA_RECOVERY_START_REJECTED … reason=target-opted-out source=config|self|admin`。
+
+### 行为
+
+1. `start` 命中排除状态即拒绝，操作者收到 `Target has opted out of camera observation.`，不写账本、不分配摄像机。
+2. 会话进行中目标执行 `optout`：立即以操作者身份释放上游（操作者离线则记录 `CAMERA_RECOVERY_OPTOUT_UPSTREAM_SKIPPED`），恢复目标并将会话置 `RESTORED`、`reason=target-optout`。
+3. `optin` 后可以重新被分配。
+
+### 验证（[Run #47998634033](https://github.com/OrzMC/OrzMCLive/actions/runs/47998634033)，10/10 job 全绿）
+
+场景 `camera-recovery-privacy-optout`：
+
+- `CAMERA_RECOVERY_OPTOUT_READY … selfRows=0 configUuids=0 configNames=1`（`server-files` 注入的管理员名单已加载）。
+- 自助退出：`OPTOUT_CHANGED … optedOut=true by=self changed=true effective=true` → `START_REJECTED … reason=target-opted-out source=self` → `assert_no_log` 确认没有 `CAMERA_RECOVERY_START`。
+- 重新加入：`OPTOUT_CHANGED … optedOut=false … effective=false` → `CAMERA_RECOVERY_START` 成功。
+- 会话中退出：`OPTOUT_ENDS_SESSION` → `RESTORED reason=target-optout` → `optout-gamemode=matches-baseline`。
+- 管理员名单：`START_REJECTED … reason=target-opted-out source=config`。
+- 无权修改他人：`cam_opt_config` 收到 `You do not have permission to change another player's setting.`，目标排除状态未被改动。
+
+### 仍未覆盖
+
+- `optout.yml` 跨进程重启后的持久化（与账本 T5 同法可用 `server-files` 搬运，但尚未执行）。
+- 原版 `/spectate` 路径是否也应遵守同一排除名单（本 ADR 不覆盖）。
+- 排除状态与控制平面（P2/P3）的同步；未来必须读同一份状态。
+- 排除名单规模与运维成本未评估。
