@@ -217,6 +217,7 @@ jobs:
           - camera-recovery-target-offline
           - camera-recovery-preset-playback
           - camera-recovery-target-respawn
+          - camera-recovery-cross-dimension
     steps:
       - uses: actions/checkout@v4
         with:
