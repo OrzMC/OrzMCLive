@@ -376,6 +376,121 @@ jobs:
             echo "- Environment: ephemeral GitHub-hosted Paper server; no production connection"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  paper-privacy-persist:
+    name: Paper 26.2 privacy opt-out across a cold server start
+    needs: build-and-unit-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Download adapter jar
+        uses: actions/download-artifact@v4
+        with:
+          name: orzmc-camera-recovery-plugin
+          path: plugin/camera-bridge/target
+
+      - name: Verify CameraOperator fixture checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR="game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar"
+          test -s "$JAR"
+          echo "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f  $JAR" | sha256sum --check
+
+      - name: Assemble isolated plugin directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s plugin/camera-bridge/target/OrzMCCameraRecovery.jar
+          mkdir -p "$RUNNER_TEMP/camera-optout-plugins"
+          cp game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar "$RUNNER_TEMP/camera-optout-plugins/"
+          cp plugin/camera-bridge/target/OrzMCCameraRecovery.jar "$RUNNER_TEMP/camera-optout-plugins/"
+
+      - name: Seed an opt-out on the first isolated server
+        id: seed
+        uses: morinoparty/fukurou@d2834e454bd6541db83bb646465f3ef565b0675c
+        with:
+          accept-eula: "true"
+          minecraft-version: "26.2"
+          paper-channel: stable
+          java-version: "25"
+          scenario-file: game-test/scenarios/camera-recovery-optout-seed.json
+          plugins-dir: ${{ runner.temp }}/camera-optout-plugins
+          plugins: |
+            CameraOperator-Spigot-2.1.1.jar
+            OrzMCCameraRecovery.jar
+          work-dir: ${{ runner.temp }}/fukurou-work-optout-seed
+          out-dir: ${{ runner.temp }}/fukurou-out-optout-seed
+          artifact-name: orzmc-camera-recovery-optout-seed-paper-26.2
+          retention-days: 7
+
+      - name: Extract the persisted opt-out state
+        shell: bash
+        run: |
+          set -euo pipefail
+          STATE=$(find "$RUNNER_TEMP/fukurou-work-optout-seed" -path '*plugins/OrzMCCameraRecovery/optout.yml' -type f | head -1)
+          test -n "$STATE"
+          mkdir -p "$RUNNER_TEMP/optout-state/plugins/OrzMCCameraRecovery"
+          cp "$STATE" "$RUNNER_TEMP/optout-state/plugins/OrzMCCameraRecovery/optout.yml"
+          echo '--- persisted opt-out state ---'
+          cat "$STATE"
+          grep -q 'optedOut:' "$STATE"
+          grep -q 'by: self' "$STATE"
+
+      - name: Recover after a cold server start using the persisted opt-out state
+        id: persist
+        uses: morinoparty/fukurou@d2834e454bd6541db83bb646465f3ef565b0675c
+        with:
+          accept-eula: "true"
+          minecraft-version: "26.2"
+          paper-channel: stable
+          java-version: "25"
+          scenario-file: game-test/scenarios/camera-recovery-optout-persist.json
+          plugins-dir: ${{ runner.temp }}/camera-optout-plugins
+          plugins: |
+            CameraOperator-Spigot-2.1.1.jar
+            OrzMCCameraRecovery.jar
+          server-files: ${{ runner.temp }}/optout-state
+          work-dir: ${{ runner.temp }}/fukurou-work-optout-persist
+          out-dir: ${{ runner.temp }}/fukurou-out-optout-persist
+          artifact-name: orzmc-camera-recovery-optout-persist-paper-26.2
+          retention-days: 7
+
+      - name: Assert the cold start loaded the persisted opt-out row
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/fukurou-out-optout-persist/logs/sessions/0/server.log"
+          test -s "$LOG"
+          grep -E 'CAMERA_RECOVERY_OPTOUT_(READY|CHANGED)' "$LOG" | sed 's/^/  /'
+          grep -qE 'CAMERA_RECOVERY_OPTOUT_READY .*selfRows=1' "$LOG"
+
+      - name: Record opt-out persistence summary
+        if: always()
+        env:
+          SEED_RESULT: ${{ steps.seed.outputs.result }}
+          PERSIST_RESULT: ${{ steps.persist.outputs.result }}
+          PERSIST_SUMMARY: ${{ steps.persist.outputs.tests-summary }}
+        run: |
+          {
+            echo "## Camera recovery adapter — opt-out persistence"
+            echo
+            echo "- Paper: 26.2 stable / Java 25"
+            echo "- Seed run: ${SEED_RESULT:-unavailable}"
+            echo "- Persist run: ${PERSIST_RESULT:-unavailable} ${PERSIST_SUMMARY:-}"
+            echo "- The opt-out row is carried between two isolated server processes through server-files"
+            echo "- Environment: ephemeral GitHub-hosted Paper servers; no production connection"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   paper-regression:
     name: Paper 26.2 ${{ matrix.scenario }}
     needs: build-and-unit-tests
