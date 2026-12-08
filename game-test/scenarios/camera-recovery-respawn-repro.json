@@ -8,7 +8,7 @@
     { "name": "cam_res_target" }
   ],
   "steps": [
-    { "on": "server", "action": "command", "command": "gamerule doImmediateRespawn true" },
+    { "on": "server", "action": "command", "command": "gamerule do_immediate_respawn true" },
     { "on": "server", "action": "command", "command": "fill -16 -61 -16 32 -61 32 minecraft:stone" },
     { "on": "server", "action": "command", "command": "scoreboard objectives add crg dummy" },
     { "on": "server", "action": "command", "command": "scoreboard objectives add crg_after_quit dummy" },
