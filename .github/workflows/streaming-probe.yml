@@ -20,7 +20,7 @@ jobs:
   probe-tests:
     name: Offline protocol, judgement and lab tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,9 +46,20 @@ jobs:
           done
           echo "checked $(echo "$files" | wc -l) files"
 
-      - name: Run tests
-        working-directory: streaming
-        run: node --test
+      - name: Run probe tests
+        working-directory: streaming/probe
+        timeout-minutes: 3
+        run: node --test --test-timeout=60000
+
+      - name: Run loopback lab tests
+        working-directory: streaming/lab
+        timeout-minutes: 3
+        run: node --test --test-timeout=60000
+
+      - name: Run viewer tests
+        working-directory: streaming/viewer
+        timeout-minutes: 3
+        run: node --test --test-timeout=60000
 
       - name: Smoke the probe CLI
         working-directory: streaming/probe
