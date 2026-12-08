@@ -165,13 +165,66 @@ CameraOperator 2.1.1 只有一组全局 `operatorId`/`cameraId`，`assignCamera`
 
 根因：适配层只监听 `PlayerJoinEvent`/`PlayerQuitEvent`，没有 `PlayerRespawnEvent` 处理；`onJoin` 不覆盖重生。
 
-### 待决策：死亡/重生恢复语义
+### 死亡/重生恢复语义（已决策：选项 B，已实现）
+
+用户于 2026-12-08 采纳推荐方案 B：只恢复控制状态，不返还死亡掉落。实现与验证：
+
+- 适配层新增 `PlayerRespawnEvent` 处理：事件中记录重生点，下一 tick 执行恢复（等客户端完成重生）。
+- `PlayerSnapshot#restoreControlState` 只恢复游戏模式、隐身、碰撞、重力、飞行权限、无敌与 CameraOperator 隐藏状态；**不动**物品栏、生命、饥饿、经验与位置。
+- 位置保留重生点，而不是快照位置；若操作者在线，先以操作者身份下发 `cam camera clear` 释放上游状态，否则记录 `CAMERA_RECOVERY_RESPAWN_UPSTREAM_SKIPPED reason=operator-offline`。
+- 校验使用 `scope=control-state`（不含位置/物品栏/生命），失败则保持 `RECOVERY_PENDING`。
+- 账本写入 `phase=RESTORED`、`restoreReason=target-respawn`、`respawnedAt`。
+
+证据（[Run #47967021232](https://github.com/OrzMC/OrzMCLive/actions/runs/47967021232)，场景 `camera-recovery-target-respawn`）：
+
+- 前置：`precondition=target-is-camera-spectator`。
+- `/kill` 后：`CAMERA_RECOVERY_RESPAWN phase=ACTIVE respawn=5.50,-60.00,0.50`。
+- `CAMERA_RECOVERY_RELEASE_DISPATCH reason=target-respawn dispatched=true`（操作者在线时释放上游）。
+- `CAMERA_RECOVERY_VERIFY reason=target-respawn scope=control-state match=true gameMode=SURVIVAL invisible=false collidable=true gravity=true allowFlight=false pos=5.50,-60.00,0.50 mismatch=none`。
+- `CAMERA_RECOVERY_RESTORED reason=target-respawn scope=control-state`；服务端自证 `respawn-gamemode=matches-baseline`、`respawn-pos=respawn-point-not-pre-death`。
+- 之后操作者退出：`assert_no_log` 确认没有第二次 `RESTORE_START/RESTORED reason=operator-quit`（不重复恢复）。
+
+已知边界：若重生恢复失败转为 `RECOVERY_PENDING`，之后目标重连走的是完整快照恢复（会回滚物品栏）。该组合未验证，属已知限制。
+
+### T8 — 跨维度恢复（PASS）
+
+场景 `camera-recovery-cross-dimension.json`：目标在下界平台（`forceload` 保证区块加载）被分配为摄像机玩家，操作者退出后恢复。
+
+证据（[Run #47967021232](https://github.com/OrzMC/OrzMCLive/actions/runs/47967021232)）：
+
+- 前置：`precondition=target-in-nether`。
+- `CAMERA_RECOVERY_VERIFY reason=operator-quit match=true world=fukurou-world_nether pos=1.50,65.00,1.50 mismatch=none`。
+- 服务端自证：`dimension=restored-to-nether`（NBT `Dimension` 检查）、`dimension-pos-x=matches-baseline`、`dimension-pos-y=platform`、`dimension-gamemode=matches-baseline`。
+
+### T9 — 非 OP 操作者的最小权限路径（PASS）
+
+CameraOperator 2.1.1 的 `cameraoperator.admin` 默认 OP，因此无法用 OP 账号验证最小权限。新增**仅测试用**夹具插件 `plugin/permission-fixture`（`OrzMCPermissionFixture`），从 `config.yml` 给指定玩家附加显式权限；夹具日志明确标注 TEST ONLY。
+
+场景 `camera-recovery-least-privilege.json`：三名玩家全部 `op: false`；`cam_perm_op` 只持有 `cameraoperator.admin` 与 `orzmc.camera.manage`；`cam_intruder` 无任何授予。
+
+证据（[Run #47967021232](https://github.com/OrzMC/OrzMCLive/actions/runs/47967021232)）：
+
+- `PERMISSION_FIXTURE_GRANTED player=cam_perm_op op=false perms=cameraoperator.admin,orzmc.camera.manage cameraoperator.admin=true orzmc.camera.manage=true`。
+- 非 OP 操作者完成 `start` → `STATUS phase=ACTIVE` → 断线恢复：`VERIFY match=true`、`RESTORED reason=operator-quit`、`least-privilege-gamemode=matches-baseline`、`least-privilege-inventory=diamond-3`。
+- `cam_intruder` 的 `/camera-recovery start` 与 `/cam camera clear` 均被拒绝（客户端 `Unknown or incomplete command`），且服务端没有 `CAMERA_RECOVERY_START` 记录。
+- 该 job 额外断言整个运行没有任何玩家被 op（`Made .* a server operator` 计数为 0）。
+
+结论：最小权限路径成立 —— 操作者只需两项显式权限，不需要 OP；摄像机目标不需要任何权限。夹具仅用于隔离 CI，不进入生产。
+
+### 仍未处理的 P0 项
+
+- **隐私退出 / 排除名单**：设计要求见 [ADR-0004](0004-camera-privacy-optout.md)（PROPOSED，待用户批准）。
+- 纯客户端重连与进程内真实重启：固定版本 fukurou 无法表达，已用等价路径覆盖并在 `docs/architecture/isolated-test-harness.md` 记录偏差。
+- 多摄像机：上游只支持单组全局 operator/camera pair。
+- 生产部署：未批准。
+
+### 原始三个候选方案（保留作决策记录）
 
 | 选项 | 行为 | 代价 / 风险 |
 |---|---|---|
 | A 完全回滚 | 恢复位置、模式、可见性，并返还死亡前的物品栏 | 与“死亡掉落”冲突，存在刷物品与行为不可预期风险 |
-| B 只恢复控制状态（推荐） | 恢复游戏模式、可见性、碰撞/重力/飞行、位置到重生点或快照位置，**不返还**死亡掉落；账本置 `RESTORED` 并记录 `reason=target-respawn` | 需要明确“位置用重生点还是快照位置”的语义 |
-| C 死亡即终止会话 | 目标死亡时不恢复状态，只清理 CameraOperator 上游分配并把会话置为终态（`ABORTED`/`RESTORED`），等待玩家自行重生 | 玩家重生后可能仍是 spectator，需要额外模式修正 |
+| B 只恢复控制状态（**已采纳**） | 恢复游戏模式、可见性、碰撞/重力/飞行；**不返还**死亡掉落；位置保留重生点；账本 `RESTORED` + `reason=target-respawn` | 需要明确位置语义（已定为重生点）|
+| C 死亡即终止会话 | 目标死亡时不恢复状态，只清理 CameraOperator 上游分配并把会话置为终态 | 玩家重生后可能仍是 spectator，需要额外模式修正 |
 
 实现前还需要确认：目标死亡时应释放上游 `cam camera clear` 的时机（死亡事件中调用是否安全）、死亡时的 HUD 与 spectator 残留、以及是否需要在 `PlayerRespawnEvent` 之后再对比一次状态。
 

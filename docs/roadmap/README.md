@@ -72,3 +72,25 @@ C. 不授予摄像机账号 OP、不暴露 RCON 的受限程序化控制和异�
 ## 阶段门禁
 
 本次批准仅覆盖 P0 恢复适配器与隔离验收。进入后续 P1/P2/P3/P4 实现前仍需单独批准。
+## P0 进展明细（2026-12-08）
+
+已通过（隔离 Paper 26.2 build 135 / Java 25，全绿运行 [Run #47967021232](https://github.com/OrzMC/OrzMCLive/actions/runs/47967021232)，9/9 job）：
+
+| 能力 | 场景 |
+|---|---|
+| 账本往返与操作者查找 | `CameraSessionStoreTest`（10/10 离线） |
+| 操作者断线恢复 + 服务端自证状态 | `camera-recovery-operator-disconnect` |
+| 正常/重复 clear、二次会话幂等 | `camera-recovery-operator-clear` |
+| 目标离线持久化 + 拒绝并发会话 | `camera-recovery-target-offline` |
+| 适配层会话内预设机位/滑轨播放 + 恢复 | `camera-recovery-preset-playback` |
+| 目标死亡重生恢复（选项 B：只恢复控制状态） | `camera-recovery-target-respawn` |
+| 跨维度（下界）恢复 | `camera-recovery-cross-dimension` |
+| 非 OP 操作者最小权限 | `camera-recovery-least-privilege` |
+| 跨服务器进程重启的重连恢复 | `camera-recovery-restart-seed` + `-recover` |
+
+P0 剩余：
+
+1. **隐私退出/排除名单**：设计见 [ADR-0004](../decisions/0004-camera-privacy-optout.md)（PROPOSED，待决策）。
+2. 纯客户端重连与进程内真实重启：固定版本 fukurou 不支持，已用等价路径覆盖并记录偏差（`docs/architecture/isolated-test-harness.md` §8）。
+3. 多摄像机：上游 CameraOperator 2.1.1 只支持单组全局 operator/camera pair，P0 明确不支持。
+4. P0 技术路线批准（用户）与生产部署批准（未批准，禁止将真实玩家投入生产）。

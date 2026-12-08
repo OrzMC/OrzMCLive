@@ -14,7 +14,8 @@
 
 ## 已建立的提案
 - [ADR-0001：摄像机技术路线优先验证顺序](0001-camera-route-priority.md) — PROPOSED，先验证 Paper 插件候选，再决定是否引入 Fabric 客户端模组。
-- [ADR-0002：控制平面消息与租约安全契约](0002-control-plane-contract.md) — PROPOSED，Backend 统一仲裁、能力白名单、命令幂等与租约代次。\n- [ADR-0003：CameraOperator 操作者断线恢复适配方案](0003-cameraoperator-disconnect-recovery.md) — PROPOSED，建议通过自有 Paper 适配层管理 camera-player 会话和幂等恢复；未授权实现。
+- [ADR-0002：控制平面消息与租约安全契约](0002-control-plane-contract.md) — PROPOSED，Backend 统一仲裁、能力白名单、命令幂等与租约代次。\n- [ADR-0003：CameraOperator 操作者断线恢复适配方案](0003-cameraoperator-disconnect-recovery.md) — ACCEPTED；已实现隔离恢复适配器，P0 生命周期回归通过（PR #4 Draft），生产部署未批准。
+- [ADR-0004：摄像机目标隐私退出与排除名单](0004-camera-privacy-optout.md) — PROPOSED，推荐“配置名单 + 玩家自助命令”，待用户决策后才能实现。
 
 ## ADR 模板
 创建 `NNNN-short-title.md`：
