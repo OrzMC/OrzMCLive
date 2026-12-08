@@ -215,6 +215,8 @@ jobs:
           - camera-recovery-operator-disconnect
           - camera-recovery-operator-clear
           - camera-recovery-target-offline
+          - camera-recovery-preset-playback
+          - camera-recovery-respawn-repro
     steps:
       - uses: actions/checkout@v4
         with:
@@ -279,6 +281,9 @@ jobs:
             echo "- Paper: 26.2 stable / Java 25"
             echo "- CameraOperator: 2.1.1 (checksum verified)"
             echo "- Scenario: game-test/scenarios/$SCENARIO.json"
+            case "$SCENARIO" in
+              *repro*) echo "- Semantics: PASS means the known defect is reproduced, not that recovery works" ;;
+            esac
             echo "- Result: ${RESULT:-unavailable}"
             echo "- Tests: ${SUMMARY:-unavailable}"
             echo "- Failed: ${FAILED:-none}"

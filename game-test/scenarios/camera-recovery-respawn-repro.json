@@ -1,0 +1,56 @@
+{
+  "name": "Camera recovery P0 T7 repro: target death and respawn does not trigger recovery (defect evidence)",
+  "tags": ["camera-recovery", "respawn", "defect-repro", "p0", "t7"],
+  "isolation": "fresh-server",
+  "timeout": 360,
+  "players": [
+    { "name": "cam_res_op", "op": true },
+    { "name": "cam_res_target" }
+  ],
+  "steps": [
+    { "on": "server", "action": "command", "command": "gamerule doImmediateRespawn true" },
+    { "on": "server", "action": "command", "command": "fill -16 -61 -16 32 -61 32 minecraft:stone" },
+    { "on": "server", "action": "command", "command": "scoreboard objectives add crg dummy" },
+    { "on": "server", "action": "command", "command": "scoreboard objectives add crg_after_quit dummy" },
+
+    { "on": "server", "action": "command", "command": "gamemode survival cam_res_target" },
+    { "on": "server", "action": "command", "command": "tp cam_res_target 10 -61 8 180 0" },
+    { "on": "server", "action": "command", "command": "give cam_res_target minecraft:diamond 3" },
+    { "action": "wait", "seconds": 2 },
+
+    { "on": "cam_res_op", "action": "chat", "text": "/camera-recovery start cam_res_target" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_START session=", "timeout": 15 },
+    { "on": "cam_res_target", "action": "wait_for_log", "pattern": "(?i)ahora eres la c.mara de emisi.n", "timeout": 15 },
+    { "action": "wait", "seconds": 1 },
+
+    { "on": "server", "action": "command", "command": "execute store result score cam_res_target crg run data get entity cam_res_target playerGameType" },
+    { "on": "server", "action": "command", "command": "execute if score cam_res_target crg matches 3 run say CAMERA_RECOVERY_REPRO assigned=spectator" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_REPRO assigned=spectator", "timeout": 10 },
+
+    { "on": "server", "action": "command", "command": "kill cam_res_target" },
+    { "action": "wait", "seconds": 3 },
+
+    { "on": "server", "action": "command", "command": "execute store result score cam_res_target crg run data get entity cam_res_target playerGameType" },
+    { "on": "server", "action": "command", "command": "execute if score cam_res_target crg matches 3 run say CAMERA_RECOVERY_REPRO respawn-gamemode=spectator-not-restored" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_REPRO respawn-gamemode=spectator-not-restored", "timeout": 10 },
+
+    { "on": "cam_res_target", "action": "screenshot", "name": "target-after-respawn-without-recovery" },
+
+    { "on": "cam_res_op", "action": "chat", "text": "/camera-recovery status" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_STATUS.*phase=ACTIVE.*sessions=1", "timeout": 10 },
+
+    { "action": "wait", "seconds": 1 },
+    { "on": "server", "action": "assert_no_log", "pattern": "CAMERA_RECOVERY_RESTORED.*reason=target-respawn" },
+    { "on": "server", "action": "assert_no_log", "pattern": "CAMERA_RECOVERY_RESTORE_START.*reason=target-rejoin" },
+
+    { "on": "server", "action": "command", "command": "kick cam_res_op operator-disconnect-after-respawn" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_VERIFY.*reason=operator-quit.*match=true", "timeout": 15 },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_RESTORED.*reason=operator-quit", "timeout": 15 },
+    { "action": "wait", "seconds": 2 },
+
+    { "on": "server", "action": "command", "command": "execute store result score cam_res_target crg_after_quit run data get entity cam_res_target playerGameType" },
+    { "on": "server", "action": "command", "command": "execute if score cam_res_target crg_after_quit matches 0 run say CAMERA_RECOVERY_REPRO recovered-only-after-operator-quit" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_REPRO recovered-only-after-operator-quit", "timeout": 10 },
+    { "on": "cam_res_target", "action": "screenshot", "name": "target-recovered-after-operator-quit" }
+  ]
+}
