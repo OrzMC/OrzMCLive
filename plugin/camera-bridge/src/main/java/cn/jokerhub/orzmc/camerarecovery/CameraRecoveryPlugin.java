@@ -20,12 +20,15 @@ import java.util.logging.Level;
 
 public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
     private static final String PERMISSION = "orzmc.camera.manage";
+    private static final String OPT_OUT_PERMISSION = "orzmc.camera.optout";
 
     private CameraSessionStore store;
+    private OptOutRegistry optOut;
 
     @Override
     public void onEnable() {
         store = new CameraSessionStore(this);
+        optOut = new OptOutRegistry(this);
         Plugin cameraOperator = Bukkit.getPluginManager().getPlugin("CameraOperator");
         if (cameraOperator == null || !cameraOperator.isEnabled()) {
             getLogger().severe("CameraOperator is required and must be enabled before this adapter; disabling recovery adapter.");
@@ -66,6 +69,12 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
         if (!(sender instanceof Player operator)) {
             sender.sendMessage("This command must be run by an authorized player.");
             return true;
+        }
+        if (args.length >= 1 && args[0].equalsIgnoreCase("optout")) {
+            return handleOptOut(operator, args, true);
+        }
+        if (args.length >= 1 && args[0].equalsIgnoreCase("optin")) {
+            return handleOptOut(operator, args, false);
         }
         if (!operator.hasPermission(PERMISSION)) {
             operator.sendMessage("You do not have permission.");
@@ -119,6 +128,14 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
             }
             // CameraOperator 2.1.1 keeps a single global operator/camera pair, so the adapter must never run
             // two concurrent sessions: a second assignment would silently release the first camera player.
+            String optOutSource = optOut.sourceOf(target.getUniqueId(), target.getName());
+            if (optOutSource != null) {
+                getLogger().info("CAMERA_RECOVERY_START_REJECTED operator=" + operator.getUniqueId()
+                        + " target=" + target.getUniqueId()
+                        + " reason=target-opted-out source=" + optOutSource);
+                operator.sendMessage("Target has opted out of camera observation.");
+                return true;
+            }
             Map<String, Object> active = activeSession();
             if (active != null) {
                 getLogger().warning("CAMERA_RECOVERY_START_REJECTED operator=" + operator.getUniqueId()
@@ -286,6 +303,50 @@ public final class CameraRecoveryPlugin extends JavaPlugin implements Listener {
             Map<String, Object> current = store.byTarget(player.getUniqueId());
             if (current != null && player.isOnline()) restore(player, current, "target-rejoin");
         }, 1L);
+    }
+
+    private boolean handleOptOut(Player sender, String[] args, boolean optedOut) {
+        String action = optedOut ? "optout" : "optin";
+        Player subject = sender;
+        if (args.length >= 2) {
+            if (!sender.hasPermission(PERMISSION)) {
+                sender.sendMessage("You do not have permission to change another player's setting.");
+                return true;
+            }
+            subject = Bukkit.getPlayerExact(args[1]);
+            if (subject == null) {
+                sender.sendMessage("Target must be online.");
+                return true;
+            }
+        } else if (!sender.hasPermission(OPT_OUT_PERMISSION)) {
+            sender.sendMessage("You do not have permission.");
+            return true;
+        }
+        String by = subject.equals(sender) ? OptOutRegistry.SOURCE_SELF : sender.getUniqueId().toString();
+        optOut.setOptedOut(subject.getUniqueId(), subject.getName(), optedOut, by);
+        String source = optOut.sourceOf(subject.getUniqueId(), subject.getName());
+        subject.sendMessage(optedOut
+                ? "You will no longer be used as a camera player."
+                : "You can be used as a camera player again.");
+        if (!subject.equals(sender)) {
+            sender.sendMessage("Camera observation " + action + " for " + subject.getName()
+                    + (source == null ? " cleared." : " stored (source=" + source + ")."));
+        }
+        if (optedOut) endSessionForOptOut(subject);
+        return true;
+    }
+
+    /** A player opting out while acting as the camera player must be released immediately (ADR-0004). */
+    private void endSessionForOptOut(Player target) {
+        Map<String, Object> session = store.byTarget(target.getUniqueId());
+        if (session == null) return;
+        getLogger().info("CAMERA_RECOVERY_OPTOUT_ENDS_SESSION session=" + session.get("id")
+                + " target=" + target.getUniqueId());
+        Player operator = playerOf(session.get("operator"));
+        if (operator != null) releaseUpstream(operator, session, "target-optout");
+        else getLogger().warning("CAMERA_RECOVERY_OPTOUT_UPSTREAM_SKIPPED session=" + session.get("id")
+                + " reason=operator-offline");
+        restore(target, session, "target-optout");
     }
 
     private void restore(Player target, Map<String, Object> session, String reason) {

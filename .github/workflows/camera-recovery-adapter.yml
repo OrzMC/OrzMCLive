@@ -6,6 +6,7 @@ on:
       - 'plugin/permission-fixture/**'
       - 'plugin/camera-bridge/**'
       - 'game-test/scenarios/camera-recovery-*.json'
+      - 'game-test/fixtures/recovery-config/**'
       - 'game-test/fixtures/permission-fixture/**'
       - 'game-test/fixtures/cameraoperator/**'
       - '.github/workflows/camera-recovery-adapter.yml'
@@ -296,6 +297,79 @@ jobs:
             echo
             echo "- Paper: 26.2 stable / Java 25"
             echo "- Players: all three are non-OP; cam_perm_op holds only cameraoperator.admin and orzmc.camera.manage"
+            echo "- Result: ${RESULT:-unavailable}"
+            echo "- Tests: ${SUMMARY:-unavailable}"
+            echo "- Artifact: ${ARTIFACT:-unavailable}"
+            echo "- Environment: ephemeral GitHub-hosted Paper server; no production connection"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  paper-privacy:
+    name: Paper 26.2 privacy opt-out (assignment blocked, active session ended)
+    needs: build-and-unit-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Download adapter jar
+        uses: actions/download-artifact@v4
+        with:
+          name: orzmc-camera-recovery-plugin
+          path: plugin/camera-bridge/target
+
+      - name: Verify CameraOperator fixture checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR="game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar"
+          test -s "$JAR"
+          echo "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f  $JAR" | sha256sum --check
+
+      - name: Assemble isolated plugin directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s plugin/camera-bridge/target/OrzMCCameraRecovery.jar
+          mkdir -p "$RUNNER_TEMP/camera-privacy-plugins"
+          cp game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar "$RUNNER_TEMP/camera-privacy-plugins/"
+          cp plugin/camera-bridge/target/OrzMCCameraRecovery.jar "$RUNNER_TEMP/camera-privacy-plugins/"
+
+      - name: Run isolated Paper 26.2 privacy scenario
+        id: fukurou
+        uses: morinoparty/fukurou@d2834e454bd6541db83bb646465f3ef565b0675c
+        with:
+          accept-eula: "true"
+          minecraft-version: "26.2"
+          paper-channel: stable
+          java-version: "25"
+          scenario-file: game-test/scenarios/camera-recovery-privacy-optout.json
+          plugins-dir: ${{ runner.temp }}/camera-privacy-plugins
+          plugins: |
+            CameraOperator-Spigot-2.1.1.jar
+            OrzMCCameraRecovery.jar
+          server-files: game-test/fixtures/recovery-config
+          artifact-name: orzmc-camera-recovery-privacy-optout-paper-26.2
+          retention-days: 7
+
+      - name: Record privacy summary
+        if: always()
+        env:
+          RESULT: ${{ steps.fukurou.outputs.result }}
+          SUMMARY: ${{ steps.fukurou.outputs.tests-summary }}
+          ARTIFACT: ${{ steps.fukurou.outputs.artifact-name }}
+        run: |
+          {
+            echo "## Camera recovery adapter — privacy opt-out"
+            echo
+            echo "- Paper: 26.2 stable / Java 25"
+            echo "- Administrator list injected through server-files (config.yml)"
             echo "- Result: ${RESULT:-unavailable}"
             echo "- Tests: ${SUMMARY:-unavailable}"
             echo "- Artifact: ${ARTIFACT:-unavailable}"

@@ -7,10 +7,12 @@ description: Isolated lifecycle adapter for CameraOperator camera-player recover
 authors: [OrzMC]
 commands:
   camera-recovery:
-    description: Manage an allow-listed CameraOperator recovery session.
-    usage: /camera-recovery <start <target>|clear|status>
-    permission: orzmc.camera.manage
+    description: Manage an allow-listed CameraOperator recovery session and privacy opt-out.
+    usage: /camera-recovery <start <target>|clear|status|optout [player]|optin [player]>
 permissions:
   orzmc.camera.manage:
-    description: Allows an operator to manage camera recovery sessions.
+    description: Allows an operator to manage camera recovery sessions and administrator opt-outs.
     default: op
+  orzmc.camera.optout:
+    description: Allows a player to opt out of, or back into, camera observation.
+    default: true
