@@ -42,6 +42,11 @@
     {
       "on": "server",
       "action": "command",
+      "command": "fill 7 -59 7 9 -59 9 minecraft:stone"
+    },
+    {
+      "on": "server",
+      "action": "command",
       "command": "scoreboard objectives add crg_base dummy"
     },
     {
@@ -272,7 +277,13 @@
     {
       "on": "server",
       "action": "command",
-      "command": "execute if score cam_play_target cry_fixed matches -59..-57 run say CAMERA_RECOVERY_PROBE fixed-y=preset-confirmed"
+      "command": "execute if score cam_play_target cry_fixed matches -59..-57 run say CAMERA_RECOVERY_CHECK preset-fixed=camera-y-minus58"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_CHECK preset-fixed=camera-y-minus58",
+      "timeout": 10
     },
     {
       "on": "server",
