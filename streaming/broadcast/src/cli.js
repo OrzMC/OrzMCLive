@@ -68,6 +68,9 @@ function parseArgs(argv) {
   if (options.capture.kind === 'window' && !options.capture.title) throw new Error('--capture window requires --title');
   if (options.capture.kind === 'file' && !options.capture.path) throw new Error('--capture file requires --path');
   if (!Number.isFinite(options.video.fps) || options.video.fps <= 0) throw new Error('--fps must be positive');
+  if (typeof options.video.bitrate !== 'string' || options.video.bitrate.trim() === '') {
+    throw new Error('--bitrate must be a non-empty rate such as 2500k');
+  }
   if (options.maxRuntimeSeconds !== undefined && !(options.maxRuntimeSeconds > 0)) throw new Error('--max-runtime must be positive');
   if (!(options.degradedRestart >= 1)) throw new Error('--degraded-restart must be >= 1');
   if (!(options.maxRestarts >= 0)) throw new Error('--max-restarts must be >= 0');

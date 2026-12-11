@@ -63,12 +63,16 @@ jobs:
         working-directory: streaming/broadcast
         env:
           BROADCAST_INGEST_URL: ${{ secrets.BROADCAST_INGEST_URL }}
+          # inputs.* only exists for workflow_dispatch, so push-triggered runs use these defaults.
+          SMOKE_SECONDS: ${{ inputs.seconds || '60' }}
+          SMOKE_BITRATE: ${{ inputs.bitrate || '2500k' }}
         run: |
           set -euo pipefail
+          echo "duration=${SMOKE_SECONDS}s bitrate=${SMOKE_BITRATE}"
           node src/cli.js --execute \
             --capture lavfi --audio lavfi \
-            --fps 30 --bitrate "${{ inputs.bitrate }}" \
-            --max-runtime "${{ inputs.seconds }}" \
+            --fps 30 --bitrate "$SMOKE_BITRATE" \
+            --max-runtime "$SMOKE_SECONDS" \
             --degraded-restart 10 \
             --out samples.jsonl
 
