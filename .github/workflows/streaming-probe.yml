@@ -49,7 +49,7 @@ jobs:
         working-directory: streaming
         run: |
           set -euo pipefail
-          files=$(find . -name '*.js' -not -path '*/node_modules/*' | sort)
+          files=$(find . \( -name '*.js' -o -name '*.mjs' \) -not -path '*/node_modules/*' | sort)
           for file in $files; do
             node --check "$file"
           done

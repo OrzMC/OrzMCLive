@@ -4,6 +4,13 @@
 状态：L2 已验证（本地回环）；真实 YouTube 推流等待 stream key 与直播机信息  
 关联：[ADR-0006](../decisions/0006-capture-and-push-route.md)、[P1 验证计划](../architecture/p1-streaming-validation.md)
 
+## 0. 相关文档
+
+- [BYO OAuth 配置指南](byo-oauth-setup.md)：每个部署方自建 Google Cloud 项目
+- [直播机验收清单](host-acceptance-checklist.md)：环境自检 → 画面 → 声音 → Live API → 重启 → 长稳
+- 自检：`node streaming/broadcast/scripts/check-host.mjs`
+- 出报告：`node streaming/broadcast/scripts/summarize-jsonl.mjs <broadcast.jsonl>`
+
 ## 1. 组成
 
 ```
