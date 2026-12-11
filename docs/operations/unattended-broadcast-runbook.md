@@ -8,6 +8,7 @@
 
 - [BYO OAuth 配置指南](byo-oauth-setup.md)：每个部署方自建 Google Cloud 项目
 - [直播机验收清单](host-acceptance-checklist.md)：环境自检 → 画面 → 声音 → Live API → 重启 → 长稳
+- [宿主编排（客户端 + 推流）](../../streaming/host/README.md)：三平台托管与重启策略
 - 自检：`node streaming/broadcast/scripts/check-host.mjs`
 - 出报告：`node streaming/broadcast/scripts/summarize-jsonl.mjs <broadcast.jsonl>`
 

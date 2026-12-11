@@ -142,6 +142,21 @@ session-start → session-exit reason=exit → restart-scheduled delayMs=... →
 
 ---
 
+## 4.5 宿主编排（客户端 + 推流）
+
+把客户端也交给编排器，才能真正无人值守：
+
+```bash
+export ORZMC_CLIENT_ARGS='client -v 26.3 -u <camera-account>'
+node streaming/host/scripts/run.mjs
+```
+
+期望 JSONL 事件：`client-started → broadcast-started → (故障) exit-detected → client-restart-scheduled / broadcast-restart-scheduled`。
+
+失败判据：`given-up`（客户端重启预算耗尽）；或客户端重启后没有新的 `broadcast-started`。
+
+三平台托管方式见 [宿主编排说明](../../streaming/host/README.md)。
+
 ## 5. 长稳（L4，自定时长）
 
 1. 用 `--supervise` 启动，`--max-runtime` 设为目标时长（或交给 systemd 常驻）

@@ -75,6 +75,11 @@ jobs:
         timeout-minutes: 3
         run: node --test --test-timeout=60000
 
+      - name: Run host runner tests
+        working-directory: streaming/host
+        timeout-minutes: 3
+        run: node --test --test-timeout=60000
+
       - name: Smoke the probe CLI
         working-directory: streaming/probe
         run: |
@@ -106,6 +111,7 @@ jobs:
             echo "- Lab: CLI end-to-end scenarios (ok / not-streaming / bytes-stalled / unreachable / bad flag)"
             echo "- Viewer: redaction, ffprobe/ffmpeg parsing and a locally generated clip probed end to end"
             echo "- Broadcast: ffmpeg argv building, progress parsing, dry-run key redaction (no push)"
+            echo "- Host: client/broadcast coupling and restart policy (children are stubbed, nothing is spawned)"
             echo "- ffmpeg is installed in the job so the viewer integration tests run instead of skipping"
             echo "- No OBS install, no streaming credentials, no external platform calls"
             echo "- Manual OBS/ffmpeg loopback verification: streaming/README.md section 6"

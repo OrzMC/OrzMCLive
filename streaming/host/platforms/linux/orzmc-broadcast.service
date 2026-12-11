@@ -1,0 +1,21 @@
+[Unit]
+Description=OrzMC broadcast host (Minecraft client + push)
+After=network-online.target graphical.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Adjust to your checkout location.
+WorkingDirectory=/opt/orzmc/OrzMCLive
+EnvironmentFile=/etc/orzmc/broadcast.env
+ExecStart=/usr/bin/node streaming/host/scripts/run.mjs
+# The runner restarts children internally; this covers the runner itself.
+Restart=always
+RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=30
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
