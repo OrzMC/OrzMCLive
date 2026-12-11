@@ -27,7 +27,7 @@
 |---|---|---|---|
 | P1-0 | 指标定义、故障注入矩阵、证据格式定稿 | L1 | 本文档 + ADR-0005 |
 | P1-1 | OBS 控制通道（obs-websocket 5.x，仅回环）与指标采集；本地/隔离 CI 运行日志 + 指标采样（无凭证） | L2 | **已实现**：`streaming/probe`（只读探测 + 离线协议/判定测试 + CI）。真实 OBS 与回环 ffmpeg 验证为手工步骤（`streaming/README.md` §6） |
-| P1-2 | 单平台真实推流 + 平台侧健康采集 | L3 | 平台侧健康数据、断流/恢复记录 |
+| P1-2 | 单平台（YouTube）真实推流 + 平台侧健康采集 | L3 | 平台侧健康数据、断流/恢复记录 |
 | P1-3 | 双平台并行推流与独立性验证 | L3 | 双平台对照数据、单平台故障注入记录 |
 | P1-4 | 长稳运行（时长与载体按 ADR-0005 决策） | L4 | 全时段采样、故障复盘、可用性结论 |
 
@@ -48,7 +48,7 @@
 |---|---|---|---|
 | 进程层 | OBS 进程存活、版本、启动时长；obs-websocket 可连接 | 进程/端口探测 + `GetVersion` | 不可连接即视为进程层故障 |
 | 编码层 | ActiveFps、AverageFrameRenderTime、RenderSkippedFrames、OutputSkippedFrames、CpuUsage、MemoryUsage、AvailableDiskSpace | `GetStats`（建议 5–10s 采样） | 连续 N 次低于阈值/丢帧增长即编码层劣化 |
-| 传输层 | outputActive、outputReconnecting、outputDuration、outputBytes 增速 | `GetStreamStatus`（每平台每路一个输出） | 字节数停滞但 outputActive=true 视为"假在推" |
+| 传输层 | 推流进程：out_time 前进、total_size 增速、drop_frames、speed；OBS 路径：outputActive/outputBytes | `ffmpeg -progress pipe:1`（主路径，见 ADR-0006）或 `GetStreamStatus`（OBS 备份路径） | 输出时钟停滞或字节不增长即视为"假在推" |
 | 平台层 | YouTube `liveStreams.healthStatus`；Bilibili 待定（见 §6） | 平台 API / 观众端探测 | good/ok/bad/noData；`bad` 或持续 `noData` 即平台层故障 |
 | 观众层 | 独立位置拉流的连续性（帧/音画是否前进） | ffprobe 或独立拉流客户端 | 抽样失败次数超过门槛即观众层故障 |
 

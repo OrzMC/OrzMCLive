@@ -1,0 +1,86 @@
+# ADR-0006：直播采集与推流实现路线（是否保留 OBS）
+
+- Status: PROPOSED（推荐“ffmpeg 直采直推 + YouTube 单平台”，待用户确认）
+- Date: 2026-12-08
+- Owners: OrzMC
+
+## Context
+
+用户提出两个约束与一个问题：
+
+1. 前期**只用 YouTube** 作为测试平台（Bilibili 暂不纳入 P1）。
+2. 用户可以提供**推流码**（stream key）用于测试。
+3. 希望**尽可能减少依赖**，并询问：**是否可以不依赖 OBS 完成直播？**
+
+当前 [ADR-0005](0005-streaming-health-and-acceptance.md) 假设媒体路径为
+`Minecraft Camera Client → OBS Studio → 平台`，健康监控依赖 obs-websocket 的 `GetStats` / `GetStreamStatus`。
+
+Java 版 Minecraft **没有内置推流能力**（Bedrock 有平台串流，Java 没有）。因此“零依赖”的下界是：
+**Minecraft 客户端（渲染画面）+ 一个编码/推流进程 + 网络**。问题只剩“编码/推流进程”用谁。
+
+## Options
+
+### A. 保留 OBS（现状）
+
+- 优点：游戏捕获（GPU 层）稳定；多源合成、叠加、音频混音、录制成熟；obs-websocket 提供丰富健康指标。
+- 代价：需要安装与版本管理、GUI 配置漂移、obs-websocket 认证、自动化和 CI 复杂、桌面环境依赖。
+
+### B. ffmpeg 直采直推（推荐）
+
+用 ffmpeg 抓取游戏窗口/桌面并直接编码推 RTMPS 到 YouTube，去掉 OBS。
+
+- 输入（按直播机 OS 选择）：
+  - Windows：`gdigrab`（`-f gdigrab -i title="Minecraft*"` 或 `-i desktop`）
+  - Linux：`x11grab`（配 Xvfb 或真实 X）
+  - 也可接受 `lavfi`（测试用）或文件（回放测试用）
+- 输出：`-c:v libx264 -tune zerolatency -g <2×fps> -b:v <码率> -maxrate -bufsize` + `-c:a aac`，`-f flv rtmps://a.rtmps.youtube.com/live2/<stream key>`
+- 健康数据源（替代 obs-websocket）：
+  - 编码/传输层：ffmpeg `-progress pipe:1`（frame、fps、bitrate、total_size、out_time_us、drop_frames、speed）
+  - 平台层：YouTube Live API `liveStreams.healthStatus`（可选，需 OAuth）或观众端探测
+  - 观众层：已有 `streaming/viewer`（ffprobe/ffmpeg 拉流窗口帧数）
+- 优点：单一二进制依赖、命令行可版本化、无 GUI 状态、CI 可 dry-run、证据为纯文本 JSONL。
+- 代价/风险：
+  - `gdigrab` 依赖窗口在前台且未被遮挡（全屏抓取可用 `-i desktop`）；窗口标题匹配可能因启动器/全屏切换失效。
+  - 无多源合成/叠加/转场；无 OBS 的“场景”概念。
+  - 音频采集要单独指定设备（`-f dshow -i audio=...` / `-f alsa` / `pulse`），设备名易变。
+  - 编码参数与平台要求需自行匹配（关键帧间隔、码率、分辨率、帧率）。
+  - 无 OBS 自带的重连策略，需要在监督进程里实现退避重连。
+
+### C. Minecraft 客户端内嵌推流（自研 mod）
+
+- 优点：进程最少、无外部捕获、可精确控制帧。
+- 代价：需要在客户端内绑定编码器（x264/平台 SDK），开发与跨平台成本极高，属客户端 mod 范围，需要单独授权与长期维护。
+- 结论：P1 不做，保留为远期选项（若 B 的捕获可靠性不达标且长期需要）。
+
+## Decision
+
+待用户确认。推荐 **B**：
+
+- P1 主线改为 **ffmpeg 直采直推 + YouTube 单平台**（D7 从“先 C 后 A”改为“YouTube-only + ffmpeg”）。
+- **保留 OBS 路径作为可选备份**：`streaming/probe` 的 obs-websocket 探测不删除，若 gdigrab/x11grab 捕获不可靠，可切回 A 而不重写监控（两条路径都产出同样的分层 JSONL 契约）。
+- 平台层健康优先使用 **YouTube Live API `healthStatus`**；若 OAuth 成本高，先以**观众端探测 + 人工核对**替代，并在证据里注明数据源。
+- Bilibili 相关项（D3）暂时冻结，不纳入 P1。
+
+## Consequences
+
+- 依赖清单从 `Minecraft + OBS + obs-websocket + ffmpeg(可选)` 降为 `Minecraft + ffmpeg`。
+- 需要新增“推流监督器”：构建 ffmpeg 命令、解析进度、判定、断流重连、脱敏日志。
+- 故障注入矩阵变化：不再有“OBS 崩溃”，改为“ffmpeg 进程退出 / 窗口捕获失败 / 窗口被遮挡 / 音频设备消失 / 网络中断”。
+- 证据契约需统一：`streaming/broadcast` 输出与 `streaming/probe` 相同的分层字段（process / encoding / transport + verdict），便于平台层合表。
+- 观众端探测（`streaming/viewer`）成为观众层证据的**必需**来源，因为本地 ffmpeg 自报“在推”同样不等于平台正常。
+
+## Validation
+
+1. `--dry-run` 生成的命令不包含明文 stream key（日志与 artifact 只出现脱敏 URL）。
+2. 本地回环推流（推 `rtmp://127.0.0.1` 的接收端）能产出 `ok` 采样，断流后判定为 `stalled`/`not-pushing`。
+3. 真实 YouTube 推流（用户提供 stream key，经环境变量注入）能读到 `liveStreams.healthStatus=good|ok` 或观众端可播放。
+4. 窗口捕获失败（关闭客户端 / 遮挡 / 标题不匹配）能被检测为 `capture-failed`，而不是静默空流。
+5. 全流程无明文密钥进入仓库、日志、截图或 artifact。
+
+## Unresolved
+
+1. 直播机操作系统（决定 `gdigrab` 还是 `x11grab`，以及音频设备参数）。
+2. 目标分辨率 / 帧率 / 码率（YouTube 创建直播流时也会设定，需一致）。
+3. YouTube Live API 是否启用（决定平台层是 API 还是观众端探测）。
+4. 是否接受“单画面、无叠加”，以换取去掉 OBS。
+5. 是否允许在直播机上长期运行 ffmpeg 监督进程（与 L4 载体相关）。

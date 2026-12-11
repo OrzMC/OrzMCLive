@@ -180,3 +180,53 @@ node src/cli.js --url "file:///tmp/clip.mp4" --window 1 --out viewer.jsonl
 - 命令通过 `execFile` 参数数组传递，不经过 shell，避免注入。
 
 测试：`streaming/viewer/test`（脱敏、进度解析、判定分支、工具缺失、本地片段端到端）。CI 中若 runner 没有 ffmpeg，集成用例会自动 `skip` 并在日志中说明。
+
+## 12. 推流监督器（`streaming/broadcast`，YouTube 单平台）
+
+回答“能否不依赖 OBS”：**可以**。Java 版 Minecraft 没有内置推流，所以下界是
+`Minecraft 客户端 + 一个编码进程`。本目录用 **ffmpeg 直采直推**代替 OBS（ADR-0006）。
+
+```bash
+cd streaming/broadcast
+
+# 1) 只打印将要执行的 ffmpeg argv（stream key 已脱敏），不推流、不需要 key
+node src/cli.js --dry-run --capture lavfi --audio lavfi
+
+# 2) 真实推流（需要 key，只能经环境变量注入）
+export BROADCAST_INGEST_URL="rtmps://a.rtmps.youtube.com/live2/<stream key>"
+node src/cli.js --execute --capture window --title "Minecraft*" --fps 30 --bitrate 6000k --out broadcast.jsonl
+```
+
+采集方式：
+
+| `--capture` | 说明 | 平台 |
+|---|---|---|
+| `window --title "Minecraft*"` | 抓取游戏窗口（`gdigrab`） | Windows |
+| `desktop` | 抓取整个屏幕（`gdigrab` / `x11grab`） | Windows / Linux |
+| `lavfi` | 测试图案（默认，用于 dry-run 与本地验证） | 任意 |
+| `file --path <file>` | 循环回放本地文件（用于链路演练） | 任意 |
+
+编码参数：H.264（`libx264`、`veryfast`、`zerolatency`、`yuv420p`）、关键帧间隔 2 秒（`-g 2×fps`）、
+`-maxrate`/`-bufsize` 与 `-b:v` 配套；音频可选 AAC 48 kHz 立体声或 `-an`。输出 `-f flv` 到 RTMPS。
+
+安全约定：
+
+- stream key **只经 `BROADCAST_INGEST_URL` 环境变量**注入，从不放在命令行参数里（避免出现在进程列表与日志）。
+- `--dry-run` 的输出与所有 JSONL 字段使用 `redactUrl()` 脱敏；测试会断言 key 不出现在 stdout。
+- `--execute` 前会校验环境变量存在；CI 从不执行 `--execute`。
+
+本地验证（不推公网，用 ffmpeg 起回环接收端）：
+
+```bash
+# 终端 A：本机接收端
+ffmpeg -listen 1 -i rtmp://127.0.0.1:1935/live/probe -f null -
+
+# 终端 B：推流到回环（把 BROADCAST_INGEST_URL 指向 127.0.0.1）
+export BROADCAST_INGEST_URL="rtmp://127.0.0.1:1935/live/probe"
+node src/cli.js --execute --capture lavfi --audio lavfi --out samples.jsonl
+# 期望：samples.jsonl 中出现 verdict.status=ok，outTime 递增；停止接收端后 ffmpeg 退出，CLI 返回 3
+```
+
+判定：`ok` / `not-pushing`（输出时钟缺失）/ `degraded`（`output-clock-stalled`、`slow-output-clock`、
+`no-frames-captured`、`dropping-frames`、`low-fps`、`low-bitrate`）。
+与 OBS 时期一致：**ffmpeg 在运行不等于健康**，平台层与观众层仍需另外采集（`streaming/viewer` + YouTube 侧）。
