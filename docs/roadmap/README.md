@@ -146,3 +146,5 @@ P0 退出条件逐项对照：
 - 纯客户端重连与进程内真实重启：pinned fukurou 无对应动作。
 - 原版 `/spectate` 是否遵守同一排除名单：未纳入 P0 范围。
 - 排除状态与控制平面（P2/P3）同步：未实现。
+
+**L3 补充（2026-12-11）**：三平台采集与音频路径已实现（Windows `gdigrab`+dshow、Linux `x11grab`+pulse monitor、macOS `avfoundation` 同源），38 个 broadcast 测试覆盖；真实推流已通过测试图案（60.27s）、Linux 桌面捕获（60.0s/30.13fps）、桌面+合成音轨（45.0s/83 ok 采样/0 丢帧）。剩余：三平台的**真实系统声音**与 Minecraft 画面在直播机上的实机验证。

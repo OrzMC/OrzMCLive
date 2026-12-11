@@ -9,6 +9,10 @@
 
 用户提问：能否直接使用 **GitHub Actions 托管的公共 runner** 当作"直播机"，省掉一台自有设备？
 
+已确认的需求：**三平台（Windows / Linux / macOS）都必须支持**，且**必须带游戏声音**。
+音频来源在三平台不同（Windows dshow 设备 / Linux pulse monitor / macOS avfoundation），
+实现与配置见运行手册第 11 节；托管 runner 无音频设备，因此真实声音只能在直播机验证。
+
 已知事实：
 
 - P0 的隔离测试已经在 GitHub 托管 runner 上用 **Xvfb + Mesa 软件渲染**跑起过真实的 Java 版 Minecraft 客户端与 Paper 服务器（fukurou harness）。
@@ -89,6 +93,6 @@ Minecraft 客户端（摄像机账号）
 
 ## Unresolved
 
-1. 直播机最终选哪个平台（Windows / Linux / macOS）？
-2. 是否需要游戏声音（决定音频链路，以及是否必须有 audio 设备）。
+1. 三个平台的支持已确认（代码与单测覆盖三平台音频路径）；剩余是每个平台各自的实机验证。
+2. 游戏声音需求已确认，相关实现已完成（见运行手册第 11 节）。
 3. 若选 self-hosted：是否授权修改仓库 runner 设置，并接受"仅 workflow_dispatch"这一前置限制？

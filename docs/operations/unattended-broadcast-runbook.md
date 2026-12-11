@@ -181,6 +181,23 @@ cd streaming/lab && ./local-recovery.sh
 结论：**Linux 下的屏幕捕获 → 编码 → RTMPS 推流** 全链路可用；同时修掉了原实现的
 Linux 缺陷（旧代码把字面量 `desktop` 交给 `x11grab`，永远无法工作；现在使用 `$DISPLAY`）。
 
+### L3 画面 + 音频冒烟：PASS（2026-12-11）
+
+[Run #48751273174](https://github.com/OrzMC/OrzMCLive/actions/runs/48751273174)
+
+| 指标 | 结果 |
+|---|---|
+| 采集 | `--capture desktop`（Xvfb/x11grab）+ `--audio lavfi`（合成音轨，验证 AAC 与 `-map` 映射） |
+| 时长 | 45.0 秒（`outTimeMs=45000`） |
+| 健康采样 | 83 `ok` / 7 `degraded`（启动瞬态） |
+| 实际帧率 | 30.14 fps |
+| 累计发送 | 4,467,238 字节（≈4.5 MB） |
+| 丢帧 | 0 |
+| 退出码 | 0 |
+
+结论：**视频轨 + 音频轨同时推流**被 YouTube 接受，`-map 0:v:0 -map 1:a:0` 与 AAC 128k/48k 生效。
+真实系统声音（Stereo Mix / VB-Cable / pulse monitor / BlackHole）需在直播机验证，因为 CI runner 没有音频设备。
+
 ### 三平台采集参数（已实现并单测覆盖）
 
 | 平台 | `--capture desktop` | `--capture window` | 备注 |
