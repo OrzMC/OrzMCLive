@@ -11,3 +11,5 @@ Retry after fixing empty workflow inputs under the push trigger: 2026-12-11T08:3
 Trigger desktop-capture smoke: 2026-12-11T08:57:16Z
 
 Trigger desktop+audio smoke: 2026-12-11T09:08:28Z
+
+Trigger Live API smoke: 2026-12-11T11:19:00Z

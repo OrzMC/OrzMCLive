@@ -7,5 +7,5 @@ capture=desktop
 audio=lavfi
 seconds=30
 bitrate=2500k
-live=0
+live=1
 delete=1
