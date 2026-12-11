@@ -471,3 +471,63 @@ YouTube Data API 每天 10,000 单位（默认配额）：
 | `liveBroadcasts.insert failed (403): …not enabled` | 频道未开启直播功能 | 在 Studio 完成直播功能开通 |
 | `health=bad` 或 `configurationIssues` 非空 | 编码参数与 broadcast 设置不符（分辨率/帧率/码率/关键帧） | 对齐 `--live-resolution`/`--live-frame-rate` 与编码参数 |
 | 推流正常但 `health=noData` | 平台尚未收到足够数据或事件未开播 | 看 `listBroadcasts` 的状态；确认 bind 成功 |
+
+### 12.1 网络受限（浏览器能开、脚本连不上 Google）
+
+症状：授权页能打开，但终端报 `Token exchange could not reach Google: fetch failed`，或 `--live-api` 报 `fetch failed`。
+
+原因：**Node 的 `fetch` 默认不读取系统/浏览器代理**（浏览器走代理不代表 Node 走代理）。
+
+三种可行做法（任选其一）：
+
+**A. 让 Node 的 fetch 走代理（Node 24+，最省事）**
+
+```bash
+# 实测可用：设置后 fetch 会使用 HTTPS_PROXY
+NODE_USE_ENV_PROXY=1 HTTPS_PROXY=http://127.0.0.1:7890 \
+  YOUTUBE_CLIENT_ID=... YOUTUBE_CLIENT_SECRET=... \
+  node scripts/authorize-youtube.mjs
+```
+
+**B. 授权脚本内建 curl 代理（不依赖 Node 版本）**
+
+```bash
+# 1) 打印授权 URL（固定 redirect: http://127.0.0.1:8765）
+YOUTUBE_CLIENT_ID=... YOUTUBE_CLIENT_SECRET=... \
+  node scripts/authorize-youtube.mjs --manual
+# 2) 浏览器打开 URL 并授权；页面打不开是正常的，从地址栏复制 code
+# 3) 用 curl 走代理交换 token
+YOUTUBE_CLIENT_ID=... YOUTUBE_CLIENT_SECRET=... \
+  node scripts/authorize-youtube.mjs --code "<粘贴 code>" --proxy http://127.0.0.1:7890
+```
+
+脚本检测到 `--proxy` 或 `HTTPS_PROXY` 时会改用 `curl`（curl 会读代理设置）。
+
+**C. OAuth Playground（不需要本地脚本，但需要 Web 类型 client）**
+
+1. Google Cloud 另建一个 **Web application** 类型的 OAuth client，把
+   `https://developers.google.com/oauthplayground` 加入 Authorized redirect URIs
+2. 打开 <https://developers.google.com/oauthplayground/>
+3. 右上齿轮 → 勾选 *Use your own OAuth credentials* → 填入上述 Web client 的 id/secret
+4. 左侧 scope 填 `https://www.googleapis.com/auth/youtube` → Authorize APIs → 登录授权
+5. 点 *Exchange authorization code for tokens* → 复制 `refresh_token`
+6. 之后 CI/直播机用**这个 Web client** 的 id/secret + 该 refresh token
+
+**前提**：授权那一步必须由一台**能访问 Google 的浏览器**完成（手机热点 / 代理 / 其他网络）。
+Google 不允许程序代替用户点击授权，因此这一小步无法自动化。
+
+### 12.2 先验证凭证（不建流、不推流）
+
+```bash
+NODE_USE_ENV_PROXY=1 HTTPS_PROXY=http://127.0.0.1:7890 \
+  YOUTUBE_CLIENT_ID=... YOUTUBE_CLIENT_SECRET=... YOUTUBE_REFRESH_TOKEN=... \
+  node scripts/check-youtube-auth.mjs
+```
+
+成功输出 `OAuth OK. Visible broadcasts: N` 并列出最近直播；失败时会区分：
+
+| 输出 | 含义 | 处理 |
+|---|---|---|
+| `fetch failed` + 网络提示 | 网络/代理问题（不是凭证） | 按 §12.1 配置代理 |
+| `invalid_grant` | refresh token 过期/被撤销 | 重新授权；Testing 状态 7 天过期 |
+| `403 … not enabled` | 频道未开通直播 | 在 Studio 开通直播功能 |

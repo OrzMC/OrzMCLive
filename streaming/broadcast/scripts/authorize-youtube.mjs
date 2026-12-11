@@ -9,18 +9,34 @@
  *   YOUTUBE_CLIENT_ID=... YOUTUBE_CLIENT_SECRET=... node scripts/authorize-youtube.mjs
  *   ... --readonly     request youtube.readonly instead of youtube (health checks only)
  *   ... --manual       print the URL and read the code from stdin (headless servers)
+ *   ... --code <code>  skip the browser step and exchange a code you already have
+ *   ... --proxy <url>  force a proxy for the token exchange (default: HTTPS_PROXY)
+ *
+ * Node's fetch does NOT use the system/browser proxy. If the authorization page opens but the
+ * token exchange fails, set HTTPS_PROXY (or pass --proxy) and this script will use curl instead.
  */
 import { createServer } from 'node:http';
 import { createInterface } from 'node:readline/promises';
+import { spawnSync } from 'node:child_process';
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const SCOPE_WRITE = 'https://www.googleapis.com/auth/youtube';
 const SCOPE_READ = 'https://www.googleapis.com/auth/youtube.readonly';
 
-const args = new Set(process.argv.slice(2));
+const argv = process.argv.slice(2);
+const args = new Set(argv);
 const readonly = args.has('--readonly');
-const manual = args.has('--manual');
+const manual = args.has('--manual') || args.has('--code');
+const value = (name) => {
+  const index = argv.indexOf(name);
+  return index >= 0 ? argv[index + 1] : undefined;
+};
+const providedCode = value('--code');
+const redirectOverride = value('--redirect-uri');
+const proxy = value('--proxy')
+  ?? process.env.HTTPS_PROXY ?? process.env.https_proxy
+  ?? process.env.HTTP_PROXY ?? process.env.http_proxy;
 const scope = readonly ? SCOPE_READ : SCOPE_WRITE;
 
 const clientId = process.env.YOUTUBE_CLIENT_ID;
@@ -41,22 +57,61 @@ function buildUrl(redirectUri) {
   return url.toString();
 }
 
+const exchangeParams = (code, redirectUri) => ({
+  code,
+  client_id: clientId,
+  client_secret: clientSecret,
+  redirect_uri: redirectUri,
+  grant_type: 'authorization_code',
+});
+
+/** Token exchange through curl, which honours proxy settings (Node's fetch does not). */
+function exchangeViaCurl(code, redirectUri) {
+  const args = ['-sS', '--proxy', proxy, '-X', 'POST', TOKEN_URL];
+  for (const [key, value_] of Object.entries(exchangeParams(code, redirectUri))) {
+    args.push('--data-urlencode', `${key}=${value_}`);
+  }
+  const result = spawnSync('curl', args, { encoding: 'utf8' });
+  if (result.error) {
+    console.error(`curl failed: ${result.error.message}`);
+    process.exit(3);
+  }
+  try {
+    return JSON.parse(result.stdout);
+  } catch {
+    console.error('Token exchange returned non-JSON output:');
+    console.error(result.stdout?.slice(0, 400));
+    process.exit(3);
+  }
+}
+
 async function exchange(code, redirectUri) {
-  const body = new URLSearchParams({
-    code,
-    client_id: clientId,
-    client_secret: clientSecret,
-    redirect_uri: redirectUri,
-    grant_type: 'authorization_code',
-  });
-  const response = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    console.error(`Token exchange failed (${response.status}): ${payload.error ?? 'unknown'}${payload.error_description ? ' - ' + payload.error_description : ''}`);
+  let payload;
+  if (proxy) {
+    console.error(`Using proxy for the token exchange: ${proxy}`);
+    payload = exchangeViaCurl(code, redirectUri);
+  } else {
+    let response;
+    try {
+      response = await fetch(TOKEN_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams(exchangeParams(code, redirectUri)).toString(),
+      });
+    } catch (error) {
+      console.error(`Token exchange could not reach Google: ${error.message}`);
+      console.error('If your browser uses a proxy, re-run with HTTPS_PROXY=<proxy> or --proxy <proxy>.');
+      process.exit(3);
+    }
+    payload = await response.json().catch(() => ({}));
+    if (!response.ok) payload = { ...payload, __status: response.status };
+  }
+  if (payload.error) {
+    console.error(`Token exchange failed: ${payload.error}${payload.error_description ? ' - ' + payload.error_description : ''}`);
+    if (payload.error === 'redirect_uri_mismatch') {
+      console.error('The redirect URI must match the OAuth client. Desktop clients accept http://127.0.0.1:<port>;');
+      console.error('for OAuth Playground use a "Web application" client and add https://developers.google.com/oauthplayground.');
+    }
     process.exit(3);
   }
   return payload;
@@ -79,8 +134,11 @@ function report(payload) {
   console.log(`Scope granted: ${scope}`);
 }
 
-if (manual) {
-  const redirectUri = 'http://127.0.0.1:8765';
+if (providedCode) {
+  const redirectUri = redirectOverride ?? 'http://127.0.0.1:8765';
+  report(await exchange(providedCode.trim(), redirectUri));
+} else if (manual) {
+  const redirectUri = redirectOverride ?? 'http://127.0.0.1:8765';
   console.log('Open this URL, authorize, then paste the "code" parameter from the redirected address:');
   console.log('');
   console.log(buildUrl(redirectUri));
