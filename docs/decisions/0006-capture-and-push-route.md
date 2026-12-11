@@ -84,3 +84,44 @@ Java 版 Minecraft **没有内置推流能力**（Bedrock 有平台串流，Java
 3. YouTube Live API 是否启用（决定平台层是 API 还是观众端探测）。
 4. 是否接受“单画面、无叠加”，以换取去掉 OBS。
 5. 是否允许在直播机上长期运行 ffmpeg 监督进程（与 L4 载体相关）。
+
+---
+
+## 附录 A：凭据与触发方式（安全约束）
+
+真实推流会消耗真实带宽并向真实平台发送内容，因此：
+
+| 约束 | 要求 |
+|---|---|
+| 触发方式 | 真实推流**只允许** `workflow_dispatch` 手动触发；**禁止**绑定 `pull_request`（fork PR 不可访问 secret，且 PR 触发等于把密钥路径暴露给任意 PR） |
+| 密钥存放 | 仓库或 Environment secret，名称建议 `BROADCAST_INGEST_URL`；GitHub Environment（例如 `youtube-test`）建议开启 required reviewers |
+| 密钥传递 | 只经环境变量注入进程；**不放在 argv**、不写入文件、不写入日志/JSONL/artifact |
+| 日志校验 | `--dry-run` 输出与 JSONL 全部使用 `redactUrl()`；测试断言 key 不出现在 stdout |
+| 本地验证 | `BROADCAST_INGEST_URL` 由本机环境变量提供；回环验证用 `rtmp://127.0.0.1:1935/...`，不涉及任何真实密钥 |
+| 停止条件 | 任何未脱敏的 URL 出现在输出中 → 立即中止（CLI 已内置该检查） |
+
+设置方式（由 Owner 在有密钥的机器上执行，不要把密钥贴进聊天/issue）：
+
+```bash
+gh secret set BROADCAST_INGEST_URL --repo OrzMC/OrzMCLive
+# 或使用 Environment：
+gh secret set BROADCAST_INGEST_URL --repo OrzMC/OrzMCLive --env youtube-test
+```
+
+CI 中真实推流的 job 形态（尚未启用，等待 L3 输入）：
+
+```yaml
+on:
+  workflow_dispatch:        # 只有手动触发
+jobs:
+  push-smoke:
+    environment: youtube-test   # 可配置 required reviewers
+    steps:
+      - run: node streaming/broadcast/src/cli.js --execute --capture lavfi --audio none --out samples.jsonl
+        env:
+          BROADCAST_INGEST_URL: ${{ secrets.BROADCAST_INGEST_URL }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: broadcast-samples
+          path: samples.jsonl
+```
