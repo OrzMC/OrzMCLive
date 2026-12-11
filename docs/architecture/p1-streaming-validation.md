@@ -108,3 +108,15 @@
 4. 长稳达到约定时长与门槛，所有中断可定位。
 5. 证据集合不含任何凭证。
 6. ADR-0005 的待决策项全部关闭或显式记录风险。
+
+## 附录：为什么不用 OBS 之外的"客户端 mod"路线
+
+2026-12-08 对 Modrinth 与 GitHub 的公开 API 做了定向调研（方法与数据见
+[ADR-0007](../decisions/0007-client-side-streaming-mod-survey.md)）：
+
+- Modrinth 上以 `rtmp`、`stream`、`broadcast`、`obs`、`youtube` 等关键词检索，**没有**把 Java 客户端画面编码并推送到 RTMP/YouTube 的 mod；
+  命中的项目是录制（ReplayMod）、聊天/互动集成（StreamChatMod、TwitchSpawn）、以及"控制 OBS"（OBSCraft）。
+- GitHub 同样的检索也只找到实验性项目，功能为**接收/播放** RTMP 或 HLS，而非推流。
+
+因此 P1 采集路线保持 `Minecraft 客户端 + ffmpeg`。进程隔离（编码器崩溃不影响客户端、可独立重启、
+与 MC 版本解耦）在本阶段比"少一个进程"更有价值。

@@ -18,6 +18,7 @@
 - [ADR-0004：摄像机目标隐私退出与排除名单](0004-camera-privacy-optout.md) — ACCEPTED；已实现配置名单 + 自助命令，含跨进程持久化验证（Run #47999717586）。
 - [ADR-0005：直播链路健康分层与 P1 验收门槛](0005-streaming-health-and-acceptance.md) — ACCEPTED（A1–A4 批准、D1–D7 采纳；平台改为 YouTube 单平台、D3 Bilibili 冻结）。
 - [ADR-0006：直播采集与推流实现路线（是否保留 OBS）](0006-capture-and-push-route.md) — PROPOSED，推荐 ffmpeg 直采直推替代 OBS，待确认直播机 OS、码率与平台层信号来源。
+- [ADR-0007：Java 客户端内嵌推流 mod 调研](0007-client-side-streaming-mod-survey.md) — ACCEPTED，结论：无成熟免费现成 mod，保持 ffmpeg 路线（附可复核的 API 调研数据）。
 
 ## ADR 模板
 创建 `NNNN-short-title.md`：

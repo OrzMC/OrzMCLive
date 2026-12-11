@@ -51,6 +51,8 @@ Java 版 Minecraft **没有内置推流能力**（Bedrock 有平台串流，Java
 - 优点：进程最少、无外部捕获、可精确控制帧。
 - 代价：需要在客户端内绑定编码器（x264/平台 SDK），开发与跨平台成本极高，属客户端 mod 范围，需要单独授权与长期维护。
 - 结论：P1 不做，保留为远期选项（若 B 的捕获可靠性不达标且长期需要）。
+- 现成方案调研见 [ADR-0007](0007-client-side-streaming-mod-survey.md)：Modrinth/GitHub 上没有把
+  "Java 客户端画面编码并推到 RTMP/YouTube"作为功能的成熟免费 mod，因此该选项当前不可直接采用。
 
 ## Decision
 
