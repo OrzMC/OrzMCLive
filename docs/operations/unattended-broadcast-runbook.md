@@ -245,3 +245,28 @@ node src/cli.js --execute --capture lavfi --audio lavfi --fps 30 --bitrate 2500k
 
 stream key 一旦出现在聊天、工单或截图中，就应视为已暴露：测试完成后立即在 YouTube Studio
 重置该持久流的密钥，并用 `gh secret set BROADCAST_INGEST_URL` 更新仓库 secret（不要把新密钥贴到聊天里）。
+
+## 10. 能否直接用 GitHub 托管 runner 当直播机？
+
+**验证可以，生产不行。** 详见 [ADR-0008](../decisions/0008-broadcast-host-options.md)。
+
+已用它完成的事：
+
+- 测试图案推流 60.27 秒（Run #48746316409）
+- Linux Xvfb 桌面捕获推流 60.0 秒 / 30.13fps（Run #48749522082）
+
+不能用于长期开播的原因：
+
+| 限制 | 后果 |
+|---|---|
+| 单 job 最长 6 小时 | 无法覆盖 72h 长稳，直播需要反复重启 |
+| 每次是新虚拟机、结束即销毁 | 客户端与 ffmpeg 每次重装，状态不保留 |
+| 无 GPU | Minecraft 只能软件渲染，帧率与画质受限 |
+| 无音频设备 | 只能用 `--audio none` 或 null sink |
+| 排队与配额 | 开播时间不可控 |
+| GitHub 使用条款 | 与项目构建/测试无关的持续负载有账号风险 |
+
+结论：**验证继续用托管 runner；生产用一台常开机器**（Windows 抓窗口最省事，Linux 次选，macOS 第三）。
+若确实希望用 Actions 编排，可注册 **self-hosted runner**（没有 6 小时限制、可用本机 GPU），
+但必须限制为仅 `workflow_dispatch` 触发——公开仓库的 self-hosted runner 若允许 fork PR 触发，
+等于让外部代码在自家机器上执行。

@@ -19,6 +19,7 @@
 - [ADR-0005：直播链路健康分层与 P1 验收门槛](0005-streaming-health-and-acceptance.md) — ACCEPTED（A1–A4 批准、D1–D7 采纳；平台改为 YouTube 单平台、D3 Bilibili 冻结）。
 - [ADR-0006：直播采集与推流实现路线（是否保留 OBS）](0006-capture-and-push-route.md) — PROPOSED，推荐 ffmpeg 直采直推替代 OBS，待确认直播机 OS、码率与平台层信号来源。
 - [ADR-0007：Java 客户端内嵌推流 mod 调研](0007-client-side-streaming-mod-survey.md) — ACCEPTED，结论：无成熟免费现成 mod，保持 ffmpeg 路线（附可复核的 API 调研数据）。
+- [ADR-0008：直播运行载体选择](0008-broadcast-host-options.md) — PROPOSED，结论：托管 runner 仅用于验证（已验证），生产建议自有机器；self-hosted 需限制触发方式。
 
 ## ADR 模板
 创建 `NNNN-short-title.md`：
