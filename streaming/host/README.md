@@ -47,6 +47,18 @@ export ORZMC_CLIENT_ARGS='client -v 26.3 -u camera_bot'
 > 如果目标服务器需要显式地址且 `orzmc` 支持 `--server`，把 `--server <host>` 一并写进 `ORZMC_CLIENT_ARGS`；
 > 若不支持，请在 `orzmc` 自己的配置里设置服务器地址。
 
+## 2.5 必须从桌面会话运行（Session 0 会抓不到画面）
+
+Windows 服务/远程会话（Session 0）里进程能启动、窗口却不存在，`gdigrab` 只会得到空白。
+`check-host.mjs` 会把它列为阻塞项：
+
+```
+[FAIL] interactive-session running in Session 0 (non-interactive service session)
+```
+
+处理：**在已登录的桌面上**打开终端运行，或直接双击
+`streaming/host/scripts/run-local.cmd`（会自动跑环境检查并读 `host.env.ps1`）。
+
 ## 3. 手动试跑（先确认客户端能进服）
 
 ```bash

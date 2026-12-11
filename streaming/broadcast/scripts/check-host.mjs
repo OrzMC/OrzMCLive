@@ -20,7 +20,16 @@ function exec(command, args) {
   }
 }
 
-const report = diagnoseHost({ exec });
+function detectSession() {
+  if (process.platform !== 'win32') return null;
+  const id = exec('powershell', ['-NoProfile', '-Command', '(Get-Process -Id $PID).SessionId']);
+  if (!id.ok) return null;
+  const parsed = Number.parseInt(id.stdout.trim(), 10);
+  if (!Number.isFinite(parsed)) return null;
+  return { id: parsed, name: process.env.SESSIONNAME || null };
+}
+
+const report = diagnoseHost({ exec, session: detectSession() });
 if (json) {
   console.log(JSON.stringify(report, null, 2));
 } else {

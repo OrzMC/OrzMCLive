@@ -8,10 +8,15 @@
 
 ## 0. 环境自检（必须先通过）
 
+> Windows 注意：必须在**已登录的桌面会话**里运行。Session 0（服务/远程）中进程能启动但
+> 抓不到窗口，`check-host` 会报 `interactive-session` FAIL。
+
 ```bash
 cd streaming/broadcast
 node scripts/check-host.mjs
 ```
+
+Windows 一键：双击 `streaming/host/scripts/run-local.cmd`（含环境检查与客户端/推流编排）。
 
 期望：`ready: yes`，且 `[ok]` 覆盖 `node / ffmpeg / libx264 / capture-device`。
 

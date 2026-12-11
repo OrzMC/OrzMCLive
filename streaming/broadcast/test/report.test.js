@@ -86,3 +86,22 @@ test('host diagnosis warns but does not block on missing audio', () => {
   assert.equal(report.ready, true);
   assert.ok(report.checks.find((check) => check.id === 'audio-device').ok === false);
 });
+
+test('blocks Windows hosts that run in Session 0', () => {
+  const exec = (command, args) => {
+    if (command === 'ffmpeg' && args[0] === '-version') return { ok: true, stdout: 'ffmpeg version 8.0\n', stderr: '' };
+    if (command === 'ffmpeg' && args.includes('-encoders')) return { ok: true, stdout: ' libx264\n', stderr: '' };
+    if (command === 'ffmpeg' && args.includes('-devices')) return { ok: true, stdout: 'gdigrab\n', stderr: '' };
+    if (command === 'ffmpeg') return { ok: true, stdout: 'gdigrab\n', stderr: '' };
+    return { ok: true, stdout: '', stderr: '' };
+  };
+
+  const serviceSession = diagnoseHost({ platform: 'win32', nodeVersion: '24.0.0', env: {}, exec, session: { id: 0, name: null } });
+  assert.equal(serviceSession.ready, false);
+  assert.ok(serviceSession.blockingFailures.some((check) => check.id === 'interactive-session'));
+  assert.ok(formatHostReport(serviceSession).includes('Session 0'));
+
+  const desktopSession = diagnoseHost({ platform: 'win32', nodeVersion: '24.0.0', env: {}, exec, session: { id: 1, name: 'Console' } });
+  assert.equal(desktopSession.ready, true);
+  assert.ok(desktopSession.checks.find((check) => check.id === 'interactive-session').ok);
+});

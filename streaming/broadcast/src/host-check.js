@@ -7,6 +7,9 @@ export function diagnoseHost({
   nodeVersion = process.versions.node,
   env = process.env,
   exec = () => ({ ok: false, stdout: '', stderr: '' }),
+  // Windows: { id, name }. Session 0 is the non-interactive service session, where GUI capture
+  // (gdigrab on a real desktop) cannot work even though processes start fine.
+  session = null,
 } = {}) {
   const checks = [];
   const add = (id, ok, detail, blocking = true, hint = null) => checks.push({ id, ok, detail, blocking, hint });
@@ -37,6 +40,19 @@ export function diagnoseHost({
       `Use an ffmpeg build with ${expected}, or fall back to --capture file/lavfi for diagnostics.`);
   } else {
     add('capture-device', false, `unsupported platform ${platform}`, true, 'Supported: Windows, Linux, macOS.');
+  }
+
+  if (platform === 'win32') {
+    if (session && Number(session.id) === 0) {
+      add('interactive-session', false,
+        'running in Session 0 (non-interactive service session)',
+        true,
+        'Start this from a signed-in desktop session: open a terminal on the desktop (or double-click streaming/host/scripts/run-local.cmd). Session 0 has no visible desktop, so gdigrab captures nothing.');
+    } else if (session) {
+      add('interactive-session', true, `session ${session.id}${session.name ? ' (' + session.name + ')' : ''}`);
+    } else {
+      add('interactive-session', true, 'session id unknown (not checked)', false);
+    }
   }
 
   if (platform === 'linux') {
