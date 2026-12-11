@@ -1,5 +1,7 @@
 export const DEFAULT_BROADCAST_THRESHOLDS = Object.freeze({
-  notAdvancingMs: 5000,
+  // Rate checks only apply once the wall-clock gap between samples is long enough to be meaningful.
+  minWallClockMsForRate: 1000,
+  minOutputRateRatio: 0.5,
   maxDropFramesPerSample: 30,
   minFps: 20,
   minBitrateKbps: 500,
@@ -43,8 +45,18 @@ export function evaluateBroadcast(sample, previous = null, thresholds = DEFAULT_
     reasons.push('not-pushing');
   } else if (previous?.outTimeMs !== null && previous?.outTimeMs !== undefined) {
     const advanced = sample.outTimeMs - previous.outTimeMs;
-    if (advanced <= 0) reasons.push('output-clock-stalled');
-    else if (advanced < thresholds.notAdvancingMs) reasons.push('slow-output-clock');
+    if (advanced <= 0) {
+      reasons.push('output-clock-stalled');
+    } else if (sample.sampledAtMs !== null
+        && sample.sampledAtMs !== undefined
+        && previous?.sampledAtMs !== null
+        && previous?.sampledAtMs !== undefined) {
+      const wallDelta = sample.sampledAtMs - previous.sampledAtMs;
+      if (wallDelta >= thresholds.minWallClockMsForRate
+          && advanced < wallDelta * thresholds.minOutputRateRatio) {
+        reasons.push('slow-output-clock');
+      }
+    }
   }
   if (sample.framesThisSample !== undefined && sample.framesThisSample <= 0) {
     reasons.push('no-frames-captured');

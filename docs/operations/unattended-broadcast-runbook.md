@@ -1,0 +1,146 @@
+# 无人值守直播运行手册（YouTube 单平台 / ffmpeg）
+
+更新日期：2026-12-08  
+状态：L2 已验证（本地回环）；真实 YouTube 推流等待 stream key 与直播机信息  
+关联：[ADR-0006](../decisions/0006-capture-and-push-route.md)、[P1 验证计划](../architecture/p1-streaming-validation.md)
+
+## 1. 组成
+
+```
+Minecraft 客户端（摄像机账号，持续渲染）
+        │ 窗口画面
+        ▼
+supervisor（node streaming/broadcast/src/cli.js --supervise）
+        │ 拉起 / 监控 / 退避重启
+        ▼
+ffmpeg（采集 + H.264/AAC 编码 + RTMPS 推流）
+        │
+        ▼
+YouTube Live（持久直播流，自动开始）
+```
+
+去掉 OBS 后依赖只剩 **Minecraft 客户端 + ffmpeg + supervisor**。
+
+## 2. 一次性准备（YouTube 侧）
+
+1. 频道开启直播功能（新频道可能需要等待 24 小时）。
+2. 在 YouTube Studio 创建一个**持久直播流（reusable stream）**，设置：
+   - 延迟模式：低延迟（或按需）
+   - 自动开始：开启（推流到达即开始播出）
+   - 分辨率 / 帧率 / 码率：与 §3 的编码参数**保持一致**
+3. 复制 **stream key**，拼成完整推流地址：
+
+```
+BROADCAST_INGEST_URL=rtmps://a.rtmps.youtube.com/live2/<stream key>
+```
+
+4. 把该值写入机器的环境变量或密钥管理，**不要**写进仓库、配置样例或日志。
+
+## 3. 直播机构建
+
+```bash
+node --version          # 需要 >= 22
+ffmpeg -version         # 需要 libx264 + flv/rtmps 支持
+
+cd streaming/broadcast
+node src/cli.js --dry-run --capture window --title "Minecraft*" --fps 30 --bitrate 6000k
+```
+
+先看 dry-run 输出确认参数（stream key 已脱敏），再执行：
+
+```bash
+export BROADCAST_INGEST_URL="rtmps://a.rtmps.youtube.com/live2/<key>"
+node src/cli.js --supervise \
+  --capture window --title "Minecraft*" \
+  --fps 30 --bitrate 6000k \
+  --out /var/log/orzmc/broadcast.jsonl
+```
+
+采集方式：
+
+| 场景 | 参数 |
+|---|---|
+| Windows 抓游戏窗口 | `--capture window --title "Minecraft*"` |
+| 全屏抓取（避免窗口遮挡） | `--capture desktop` |
+| Linux（Xvfb 或真实 X） | `--capture desktop`（内部用 `x11grab`） |
+| 链路演练（不接游戏） | `--capture lavfi --audio lavfi` |
+
+## 4. 进程托管
+
+### Linux（systemd）
+
+```ini
+[Unit]
+Description=OrzMC camera broadcast
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/orzmc/OrzMCLive
+EnvironmentFile=/etc/orzmc/broadcast.env      # 含 BROADCAST_INGEST_URL，权限 600
+ExecStart=/usr/bin/node streaming/broadcast/src/cli.js --supervise --capture desktop --fps 30 --bitrate 6000k --out /var/log/orzmc/broadcast.jsonl
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=multi-user.target
+```
+
+### Windows（NSSM 或计划任务）
+
+- NSSM：`nssm install OrzMCBroadcast "C:\Program Files\nodejs\node.exe" "streaming\broadcast\src\cli.js" --supervise --capture window --title "Minecraft*"`
+- 环境变量通过 NSSM 的 Environment 页注入 `BROADCAST_INGEST_URL`
+- 或计划任务：触发器=开机，操作=上述命令行，勾选“失败时重新启动”
+
+> 注意：`--capture window` 要求游戏窗口未被遮挡；若无法保证，用 `--capture desktop` 并让直播机专用于游戏。
+
+## 5. 监督器行为（已实现）
+
+| 情况 | 行为 |
+|---|---|
+| ffmpeg 正常退出（`--max-runtime` 到期） | `completed`，退出码 0，不重启 |
+| ffmpeg 崩溃或推流断开 | 指数退避 + 抖动后重启（1s→2s→4s…，上限 30s） |
+| 连续 N 个 `degraded` 采样 | 主动重启会话（`--degraded-restart`，默认 3） |
+| 重启预算耗尽（默认 5 次 / 5 分钟窗口） | `given-up`，退出码 2（交给外层 systemd/NSSM 处理并告警） |
+| 收到 SIGINT/SIGTERM | 停止当前会话，不再重启，退出码 0 |
+
+采样与事件写入同一 JSONL：
+
+```json
+{"type":"sample","at":"...","layer":"broadcast","encoding":{...},"transport":{...},"verdict":{"status":"ok","reasons":[]}}
+{"type":"supervisor-event","at":"...","event":"restart-scheduled","attempt":2,"delayMs":1666,"reason":"exit","restartsInWindow":2}
+```
+
+## 6. 本地验证（不需要 stream key、不出公网）
+
+```bash
+cd streaming/lab && ./local-recovery.sh
+```
+
+脚本会在 `127.0.0.1:19354` 起接收端，推流 3 秒后切断接收端，8 秒后恢复，然后断言：
+
+- 出现两次 `restart-scheduled`（退避 801ms、1666ms）
+- 恢复后重新出现 `status=ok` 采样
+- 最终 `completed`，退出码 0
+
+## 7. 故障处理表
+
+| 现象 | 可能原因 | 处理 |
+|---|---|---|
+| `ffmpeg exited with code -138`（`Error opening output file`） | 网络不通 / 推流地址错误 / 直播流未创建 | 检查 `BROADCAST_INGEST_URL` 与 Studio 中的持久流；确认自动开始已开启 |
+| `code -10054`（`Error writing trailer`） | 平台侧断开（网络抖动、平台限流） | supervisor 会自动重连；若频繁出现，检查上行带宽与平台风控 |
+| `verdict=not-pushing` 且立即重启 | 采集源不可用（窗口不存在/被遮挡） | 检查游戏窗口标题；改用 `--capture desktop` |
+| `degraded` 且原因 `no-frames-captured` / `low-fps` | 客户端掉帧、CPU 不足、窗口最小化 | 关闭窗口最小化、降低分辨率/帧率、检查 CPU |
+| `given-up` 退出码 2 | 连续失败超过预算 | 看 JSONL 中 `reason` 与 ffmpeg stderr；修复后重启服务 |
+| 推流正常但观众看不到 | 平台侧未开播 / 直播流未绑定 | 用 `streaming/viewer` 探测播放地址；核对 Studio 的直播状态 |
+
+## 8. 无人值守仍缺的环节（待输入或待实现）
+
+| 环节 | 状态 |
+|---|---|
+| Minecraft 客户端自动登录并进入服务器 | 需要账号方式（离线/正版）、服务器地址、启动器；未实现 |
+| 客户端崩溃自动重启 | 可交给 systemd/NSSM 的进程守护，但需确定启动命令 |
+| 告警通道（webhook/邮件） | 未实现；当前只有退出码与 JSONL |
+| YouTube Live API 自动建流/自动切换 | 未实现；当前依赖 Studio 的持久流 + 自动开始 |
+| 观众端自动探测 | `streaming/viewer` 已可手工执行；尚未接入定时任务 |

@@ -230,3 +230,43 @@ node src/cli.js --execute --capture lavfi --audio lavfi --out samples.jsonl
 判定：`ok` / `not-pushing`（输出时钟缺失）/ `degraded`（`output-clock-stalled`、`slow-output-clock`、
 `no-frames-captured`、`dropping-frames`、`low-fps`、`low-bitrate`）。
 与 OBS 时期一致：**ffmpeg 在运行不等于健康**，平台层与观众层仍需另外采集（`streaming/viewer` + YouTube 侧）。
+
+## 13. 无人值守自动开播（`--supervise`）
+
+服务器无人值守场景下，单次 `--execute` 不够：推流会因网络、平台限流、窗口丢失而中断。
+`streaming/broadcast` 因此提供监督器（supervisor），把「跑一次 ffmpeg」变成可自愈的会话循环。
+
+```bash
+export BROADCAST_INGEST_URL="rtmps://a.rtmps.youtube.com/live2/<stream key>"
+node src/cli.js --supervise \
+  --capture window --title "Minecraft*" \
+  --fps 30 --bitrate 6000k \
+  --out /var/log/orzmc/broadcast.jsonl
+```
+
+行为：
+
+| 情况 | 结果 |
+|---|---|
+| ffmpeg 退出码非 0（断流/崩溃） | 指数退避 + 抖动后重启（1s→2s→4s…，上限 30s） |
+| 连续 `--degraded-restart`（默认 3）个 `degraded` 采样 | 主动结束当前会话并重启 |
+| `--max-runtime` 到期 | `completed`，退出码 0，不重启 |
+| 重启预算耗尽（`--max-restarts`，默认 5 次 / 5 分钟） | `given-up`，退出码 2 |
+| SIGINT / SIGTERM | 停止当前会话，不再重启，退出码 0 |
+
+JSONL 同时记录两类行：`type=sample`（分层采样 + verdict）与 `type=supervisor-event`
+（`session-start`/`session-exit`/`restart-scheduled`/`given-up`/`completed`/`stopped`）。
+
+判定阈值（`src/progress.js`）中 `slow-output-clock` 的语义是**输出时钟相对墙钟的推进比例**，
+不是固定毫秒数：只有相邻采样间隔 ≥1 秒时才比较，避免把正常的 0.5 秒采样间隔误判为劣化。
+
+本地可复现验证（不含密钥、不出公网）：
+
+```bash
+cd streaming/lab && ./local-recovery.sh
+```
+
+它会切断并恢复回环接收端，断言「退避重启 → 恢复推流 → 干净结束」。
+
+完整的上线步骤、systemd/NSSM 托管示例、故障处理表见
+[无人值守直播运行手册](../docs/operations/unattended-broadcast-runbook.md)。

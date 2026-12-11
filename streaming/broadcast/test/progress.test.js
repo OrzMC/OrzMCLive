@@ -44,6 +44,26 @@ test('reports a stalled output clock', () => {
   assert.ok(verdict.reasons.includes('output-clock-stalled'));
 });
 
+test('does not judge rate on sub-second sample gaps', () => {
+  const first = { ...parseProgressBlock(block({ outTimeUs: 1000000 })), sampledAtMs: 1000 };
+  const second = { ...parseProgressBlock(block({ outTimeUs: 1500000 })), sampledAtMs: 1500 };
+  assert.deepEqual(evaluateBroadcast(second, first), { status: 'ok', reasons: [] });
+});
+
+test('reports slow-output-clock when the clock lags the wall clock', () => {
+  const first = { ...parseProgressBlock(block({ outTimeUs: 1000000 })), sampledAtMs: 1000 };
+  const second = { ...parseProgressBlock(block({ outTimeUs: 1300000 })), sampledAtMs: 3000 };
+  const verdict = evaluateBroadcast(second, first);
+  assert.equal(verdict.status, 'degraded');
+  assert.ok(verdict.reasons.includes('slow-output-clock'));
+});
+
+test('accepts an output clock that keeps up with the wall clock', () => {
+  const first = { ...parseProgressBlock(block({ outTimeUs: 1000000 })), sampledAtMs: 1000 };
+  const second = { ...parseProgressBlock(block({ outTimeUs: 3000000 })), sampledAtMs: 3000 };
+  assert.deepEqual(evaluateBroadcast(second, first), { status: 'ok', reasons: [] });
+});
+
 test('reports frame drops, low fps and low bitrate', () => {
   const first = parseProgressBlock(block({ dropFrames: 0 }));
   const second = parseProgressBlock(block({ dropFrames: 100, fps: 12, bitrate: '120.0kbits/s', outTimeUs: 16000000 }));

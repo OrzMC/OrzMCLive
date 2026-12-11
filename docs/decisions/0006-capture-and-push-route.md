@@ -1,6 +1,6 @@
 # ADR-0006：直播采集与推流实现路线（是否保留 OBS）
 
-- Status: PROPOSED（推荐“ffmpeg 直采直推 + YouTube 单平台”，待用户确认）
+- Status: ACCEPTED（用户确认：服务器无人值守自动开播 → 采用 ffmpeg 直采直推 + YouTube 单平台）
 - Date: 2026-12-08
 - Owners: OrzMC
 
@@ -56,7 +56,7 @@ Java 版 Minecraft **没有内置推流能力**（Bedrock 有平台串流，Java
 
 ## Decision
 
-待用户确认。推荐 **B**：
+用户于 2026-12-08 确认“服务器无人值守自动开播”，据此采纳 **B**：
 
 - P1 主线改为 **ffmpeg 直采直推 + YouTube 单平台**（D7 从“先 C 后 A”改为“YouTube-only + ffmpeg”）。
 - **保留 OBS 路径作为可选备份**：`streaming/probe` 的 obs-websocket 探测不删除，若 gdigrab/x11grab 捕获不可靠，可切回 A 而不重写监控（两条路径都产出同样的分层 JSONL 契约）。
@@ -64,6 +64,20 @@ Java 版 Minecraft **没有内置推流能力**（Bedrock 有平台串流，Java
 - Bilibili 相关项（D3）暂时冻结，不纳入 P1。
 
 ## Consequences
+
+### 无人值守带来的追加要求（已实现或已记录）
+
+| 要求 | 落地 |
+|---|---|
+| 推流进程崩溃/断流自动恢复 | `streaming/broadcast` 的 supervisor：指数退避 + jitter、重启预算、放弃并返回码 2 |
+| 连续劣化自动重启 | 连续 N 个 `degraded` 采样后主动重启（`--degraded-restart`，默认 3） |
+| 干净结束不误重启 | `--max-runtime` 到期 → `completed`，退出码 0 |
+| 操作员停止 | SIGINT/SIGTERM → 停止当前会话且不再重启 |
+| 可审计 | 采样与 supervisor 事件写入同一 JSONL（`type=sample|supervisor-event`） |
+| 密钥不落盘 | 仅 `BROADCAST_INGEST_URL` 环境变量；日志/JSONL 脱敏 |
+| 本地可复现验证 | `streaming/lab/local-recovery.sh`：切断接收端 → 观察退避重启 → 恢复推流 |
+
+仍待输入/未实现：客户端自动登录启动、告警通道（webhook/邮件）、YouTube Live API 自动建流。
 
 - 依赖清单从 `Minecraft + OBS + obs-websocket + ffmpeg(可选)` 降为 `Minecraft + ffmpeg`。
 - 需要新增“推流监督器”：构建 ffmpeg 命令、解析进度、判定、断流重连、脱敏日志。
