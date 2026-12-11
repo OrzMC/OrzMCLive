@@ -144,3 +144,62 @@ cd streaming/lab && ./local-recovery.sh
 | 告警通道（webhook/邮件） | 未实现；当前只有退出码与 JSONL |
 | YouTube Live API 自动建流/自动切换 | 未实现；当前依赖 Studio 的持久流 + 自动开始 |
 | 观众端自动探测 | `streaming/viewer` 已可手工执行；尚未接入定时任务 |
+
+## 9. L3 冒烟尝试记录（2026-12-11）
+
+### 本地推流：被网络阻断（不是 key 的问题）
+
+| 检查 | 结果 |
+|---|---|
+| TCP `a.rtmps.youtube.com:443` / `:1935` | 可建立连接 |
+| TLS 1.3 握手（`servername=a.rtmps.youtube.com`） | 成功 |
+| 实际 RTMP 推流（`-f flv rtmps://…`） | 编码 3 帧后停滞，ffmpeg 报 `[tls] The specified session has been invalidated for some reason` + `I/O error`，29 秒后失败 |
+
+结论：TLS 层能通，但进入数据阶段后被中间设备/网络策略重置，属出口网络限制，**不能据此判断 stream key 是否有效**。
+
+### GitHub Actions：`workflow_dispatch` 的默认分支限制
+
+`streaming-yt-smoke.yml` 已在特性分支就绪，但 GitHub 只允许从**默认分支**（`main`）注册并触发
+`workflow_dispatch` 工作流；对特性分支调用返回 `HTTP 404: workflow not found on the default branch`。
+
+按仓库规则不擅自合并 PR 或改动默认分支，因此该工作流当前无法触发。可行路径只有两条：
+
+1. 在**能访问 YouTube 的机器**（直播机或任何可出网主机）上直接运行 CLI（见下）；
+2. 由 Owner 明确授权把该 workflow 推到 `main` 后再手动触发（secret 已配置为 `BROADCAST_INGEST_URL`）。
+
+### 在直播机上执行（推荐，最快的真实证据）
+
+Windows PowerShell：
+
+```powershell
+cd <repo>\streaming\broadcast
+$env:BROADCAST_INGEST_URL = "rtmps://a.rtmps.youtube.com/live2/<stream key>"
+node src/cli.js --execute --capture lavfi --audio lavfi --fps 30 --bitrate 2500k `
+  --max-runtime 60 --degraded-restart 10 --out samples.jsonl
+```
+
+Linux/macOS：
+
+```bash
+cd <repo>/streaming/broadcast
+export BROADCAST_INGEST_URL="rtmps://a.rtmps.youtube.com/live2/<stream key>"
+node src/cli.js --execute --capture lavfi --audio lavfi --fps 30 --bitrate 2500k \
+  --max-runtime 60 --degraded-restart 10 --out samples.jsonl
+```
+
+通过判据：
+
+- `samples.jsonl` 持续出现 `"status":"ok"`（不是 `degraded`/`not-pushing`）
+- `transport.outTimeMs` 递增、`transport.totalSizeBytes` 增长
+- 退出码 0（`--max-runtime` 到期干净结束）
+- YouTube Studio 中该直播流显示"正在接收数据"
+
+之后把 `--capture lavfi` 换成真实画面：
+
+- Windows：`--capture window --title "Minecraft*"`
+- 全屏/无遮挡：`--capture desktop`
+
+### 密钥处置
+
+stream key 一旦出现在聊天、工单或截图中，就应视为已暴露：测试完成后立即在 YouTube Studio
+重置该持久流的密钥，并用 `gh secret set BROADCAST_INGEST_URL` 更新仓库 secret（不要把新密钥贴到聊天里）。
