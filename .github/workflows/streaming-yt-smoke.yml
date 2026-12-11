@@ -102,10 +102,14 @@ jobs:
             *k) BITRATE="$BITRATE_IN" ;;
             *) echo "::error::.smoke-args bitrate must look like 2500k"; exit 1 ;;
           esac
+          AUDIO_IN=$(sed -n 's/^audio=//p' .smoke-args 2>/dev/null || true)
+          case "${AUDIO_IN:-none}" in
+            none|lavfi|device|desktop) AUDIO="${AUDIO_IN:-none}" ;;
+            *) echo "::error::.smoke-args audio must be none, lavfi, device or desktop"; exit 1 ;;
+          esac
 
-          echo "capture=$CAPTURE duration=${SMOKE_SECONDS}s bitrate=$BITRATE"
-          AUDIO_ARGS="--audio lavfi"
-          if [ "$CAPTURE" = "desktop" ]; then AUDIO_ARGS="--audio none"; fi
+          echo "capture=$CAPTURE audio=$AUDIO duration=${SMOKE_SECONDS}s bitrate=$BITRATE"
+          AUDIO_ARGS="--audio $AUDIO"
 
           node src/cli.js --execute \
             --capture "$CAPTURE" $AUDIO_ARGS \

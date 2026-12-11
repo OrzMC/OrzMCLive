@@ -1,5 +1,7 @@
 # Parameters for the YouTube smoke run. Read by .github/workflows/streaming-yt-smoke.yml.
-# capture: lavfi (test pattern, no display needed) or desktop (Xvfb screen capture on Linux)
+# capture: lavfi (test pattern) or desktop (Xvfb screen capture on Linux)
+# audio:   none | lavfi (synthetic tone) | device | desktop
 capture=desktop
-seconds=60
+audio=lavfi
+seconds=45
 bitrate=2500k
