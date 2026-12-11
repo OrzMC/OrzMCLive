@@ -377,3 +377,97 @@ node streaming/broadcast/src/cli.js --supervise --capture desktop \
 | Windows | `gdigrab`（窗口/整屏） | `--audio device --audio-device "<dshow 名>"` | `--audio desktop` 不支持 |
 | Linux | `x11grab`（整屏） | `--audio desktop`（pulse monitor）或指定源 | 需要音频子系统或 null sink |
 | macOS | `avfoundation`（整屏） | `--audio avfoundation --audio-device <索引>`（同源）或 `--audio device` | 系统声音需 BlackHole 等 |
+
+## 12. 用 YouTube Live API 自动建流（路径 B）
+
+**为什么需要**：stream key 可以长期复用，但 **broadcast（直播事件）结束后不能重开**。只靠固定 key
+推流时，第二次之后往往"数据被接收但没有新视频"。用 Live API 可以让每次开播都自动创建并绑定新的
+broadcast，并在结束时收尾。
+
+### 一次性准备（约 10 分钟）
+
+1. Google Cloud Console → 新建项目 → 启用 **YouTube Data API v3**
+2. OAuth 同意屏幕：类型 External，填应用名；**发布状态保持 Testing**，把你的频道账号加为测试用户
+   （Testing 状态签发的 refresh token 有效期 7 天，长期使用需转为 In production）
+3. 凭据 → 创建凭据 → **OAuth 客户端 ID → 桌面应用**，得到 client id / client secret
+4. 在本机生成 refresh token：
+
+```bash
+cd streaming/broadcast
+YOUTUBE_CLIENT_ID=... YOUTUBE_CLIENT_SECRET=... node scripts/authorize-youtube.mjs
+# 无浏览器的主机可加 --manual：脚本打印授权 URL，你粘贴 code
+# 只做健康检查、不需要建流时加 --readonly
+```
+
+脚本会打印 refresh token，**只把它存进密钥管理**（不要提交、不要贴到聊天）：
+
+```bash
+gh secret set YOUTUBE_CLIENT_ID --repo OrzMC/OrzMCLive
+gh secret set YOUTUBE_CLIENT_SECRET --repo OrzMC/OrzMCLive
+gh secret set YOUTUBE_REFRESH_TOKEN --repo OrzMC/OrzMCLive
+```
+
+### 使用
+
+```bash
+export YOUTUBE_CLIENT_ID="..."
+export YOUTUBE_CLIENT_SECRET="..."
+export YOUTUBE_REFRESH_TOKEN="..."
+
+node src/cli.js --live-api --supervise \
+  --capture window --title "Minecraft*" \
+  --audio device --audio-device "CABLE Output (VB-Audio Virtual Cable)" \
+  --fps 30 --bitrate 6000k \
+  --privacy unlisted --live-resolution 1080p --live-frame-rate 30fps \
+  --max-runtime 3600 --out broadcast.jsonl
+```
+
+每次运行会：
+
+1. `liveStreams.insert` 创建可复用流（返回 ingestion 地址与 **stream key，只在内存中使用**）
+2. `liveBroadcasts.insert` 创建直播事件，`enableAutoStart`/`enableAutoStop` 开启，默认 **unlisted**
+3. `liveBroadcasts.bind` 绑定流到事件
+4. 用返回的 ingest URL 推流（`--supervise` 时崩溃会重连，但**复用同一个 broadcast**）
+5. 结束时 `transition=complete`，再读取 `liveStreams.status.healthStatus` 作为平台层证据
+6. `--delete-after` 时删除流与事件，避免 Studio 里堆积测试直播
+
+关键参数：`--privacy`（默认 unlisted）、`--live-resolution`、`--live-frame-rate`、`--live-title`、`--delete-after`。
+
+### 日志与证据
+
+JSONL 里新增 `type=live-event` 行：
+
+```json
+{"type":"live-event","event":"stream-created","ingest":"rtmps://a.rtmps.youtube.com/<redacted>","resolution":"1080p","frameRate":"30fps"}
+{"type":"live-event","event":"broadcast-created","privacyStatus":"unlisted"}
+{"type":"live-event","event":"bound"}
+{"type":"live-event","event":"push-finished","reason":"ended","code":0}
+{"type":"live-event","event":"broadcast-completed"}
+{"type":"live-event","event":"health","health":"good"}
+```
+
+`ingest` 永远脱敏；`broadcastId`/`streamId` 不是秘密，可用于在 Studio/API 中定位资源。
+
+### 配额
+
+YouTube Data API 每天 10,000 单位（默认配额）：
+
+| 调用 | 约消耗 |
+|---|---|
+| `liveStreams.insert` | 50 |
+| `liveBroadcasts.insert` | 50 |
+| `liveBroadcasts.bind` | 50 |
+| `liveBroadcasts.transition` | 50 |
+| `liveStreams.list`（健康） | 1 |
+
+每次开播约 200 单位，即每天约 50 次开播；长稳测试（一天 1–2 次）完全够用。
+
+### 故障对照
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| `OAuth refresh failed (400): invalid_grant` | refresh token 过期（Testing 状态 7 天）或被撤销 | 重新跑授权脚本，更新 secret；或把 OAuth 应用转为 In production |
+| `liveStreams.insert failed (403): quotaExceeded` | 当日配额用尽 | 次日重试，或申请配额提升 |
+| `liveBroadcasts.insert failed (403): …not enabled` | 频道未开启直播功能 | 在 Studio 完成直播功能开通 |
+| `health=bad` 或 `configurationIssues` 非空 | 编码参数与 broadcast 设置不符（分辨率/帧率/码率/关键帧） | 对齐 `--live-resolution`/`--live-frame-rate` 与编码参数 |
+| 推流正常但 `health=noData` | 平台尚未收到足够数据或事件未开播 | 看 `listBroadcasts` 的状态；确认 bind 成功 |

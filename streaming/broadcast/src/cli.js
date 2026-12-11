@@ -4,6 +4,8 @@ import { appendFile } from 'node:fs/promises';
 import { buildPushCommand, YOUTUBE_INGEST } from './command.js';
 import { DEFAULT_BROADCAST_THRESHOLDS, evaluateBroadcast, parseProgressBlock } from './progress.js';
 import { DEFAULT_BACKOFF, supervise } from './supervisor.js';
+import { createYouTubeLiveApi } from './youtube-live.js';
+import { runLiveSession } from './live-session.js';
 import { looksUnredacted, redactSecrets, redactUrl } from '../../shared/url.js';
 
 const USAGE = `Usage: node src/cli.js [--dry-run|--execute|--supervise] [options]
@@ -24,6 +26,12 @@ Options:
   --audio-sink <name>        Linux: sink whose .monitor to record (default: default)
   --audio-format <fmt>       Linux: pulse (default) or alsa
   --list-audio               Print the audio devices ffmpeg/the OS reports, then exit
+  --live-api                 Create the stream/broadcast through the YouTube Live API
+  --privacy <status>         unlisted (default) | private | public
+  --live-resolution <res>    1080p (default) | 720p | 480p ...
+  --live-frame-rate <fps>    30fps (default) | 60fps
+  --live-title <title>       Broadcast/stream title (default: derived)
+  --delete-after             Delete the stream and broadcast when the run ends
   --out <file>               Append JSONL samples and supervisor events
   --max-runtime <seconds>    Stop the session after N seconds (clean end, code 0)
   --degraded-restart <n>     Restart after N consecutive degraded samples (default 3)
@@ -45,6 +53,9 @@ function parseArgs(argv) {
     degradedRestart: 3,
     maxRestarts: 5,
     audioKind: 'none',
+    privacy: 'unlisted',
+    liveResolution: '1080p',
+    liveFrameRate: '30fps',
   };
   const rest = [...argv];
   while (rest.length > 0) {
@@ -67,6 +78,12 @@ function parseArgs(argv) {
     else if (arg === '--audio-sink') options.audioSink = rest.shift();
     else if (arg === '--audio-format') options.audioFormat = rest.shift();
     else if (arg === '--list-audio') options.listAudio = true;
+    else if (arg === '--live-api') options.liveApi = true;
+    else if (arg === '--privacy') options.privacy = rest.shift();
+    else if (arg === '--live-resolution') options.liveResolution = rest.shift();
+    else if (arg === '--live-frame-rate') options.liveFrameRate = rest.shift();
+    else if (arg === '--live-title') options.liveTitle = rest.shift();
+    else if (arg === '--delete-after') options.deleteAfter = true;
     else if (arg === '--out') options.out = rest.shift();
     else if (arg === '--max-runtime') options.maxRuntimeSeconds = Number(rest.shift());
     else if (arg === '--degraded-restart') options.degradedRestart = Number(rest.shift());
@@ -87,6 +104,11 @@ function parseArgs(argv) {
   if (!kinds.includes(options.audioKind)) {
     throw new Error(`--audio must be one of ${kinds.join(', ')}`);
   }
+  if (!['unlisted', 'private', 'public'].includes(options.privacy)) {
+    throw new Error('--privacy must be unlisted, private or public');
+  }
+  if (!/^\d{3,4}p$/.test(options.liveResolution)) throw new Error('--live-resolution must look like 1080p or 720p');
+  if (!['30fps', '60fps'].includes(options.liveFrameRate)) throw new Error('--live-frame-rate must be 30fps or 60fps');
   options.audio = options.audioKind === 'none'
     ? null
     : {
@@ -131,6 +153,68 @@ function listAudioDevices() {
   if (platform === 'linux') {
     console.log('      For system sound pick a source ending in ".monitor", or use --audio desktop --audio-sink <sink>.');
   }
+}
+
+function liveTitle(options) {
+  if (options.liveTitle) return options.liveTitle;
+  const kind = options.capture.kind === 'window' ? `window:${options.capture.title}` : options.capture.kind;
+  return `OrzMC ${kind} ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`;
+}
+
+async function runLiveMode(options) {
+  const credentials = {
+    clientId: process.env.YOUTUBE_CLIENT_ID,
+    clientSecret: process.env.YOUTUBE_CLIENT_SECRET,
+    refreshToken: process.env.YOUTUBE_REFRESH_TOKEN,
+  };
+  if (!credentials.clientId || !credentials.clientSecret || !credentials.refreshToken) {
+    console.error('--live-api requires YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET and YOUTUBE_REFRESH_TOKEN.');
+    console.error('Generate the refresh token once with: node scripts/authorize-youtube.mjs');
+    process.exitCode = 3;
+    return;
+  }
+
+  const api = createYouTubeLiveApi(credentials);
+  const state = { stopped: false, child: null, attempt: 0 };
+  const stop = () => {
+    state.stopped = true;
+    if (state.child) state.child.kill('SIGTERM');
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+
+  const push = options.mode === 'supervise'
+    ? ({ ingestUrl }) => supervise({
+      runSession: ({ attempt }) => runPushSession({ options, ingestUrl, attempt, state }),
+      backoff: DEFAULT_BACKOFF,
+      maxRestarts: options.maxRestarts,
+      onEvent: (event) => emitEvent(options, event),
+      isStopped: () => state.stopped,
+    })
+    : ({ ingestUrl }) => runPushSession({ options, ingestUrl, attempt: 1, state });
+
+  try {
+    const result = await runLiveSession({
+      api,
+      push,
+      title: liveTitle(options),
+      privacyStatus: options.privacy,
+      resolution: options.liveResolution,
+      frameRate: options.liveFrameRate,
+      deleteAfter: options.deleteAfter,
+      onEvent: (event) => emitEvent(options, event),
+    });
+    process.exitCode = result.ok ? 0 : 2;
+  } catch (error) {
+    console.error(String(error?.message ?? error));
+    process.exitCode = 3;
+  }
+}
+
+function emitEvent(options, event) {
+  const record = { type: 'live-event', at: new Date().toISOString(), ...event };
+  console.log(JSON.stringify(record));
+  void writeLine(options.out, record);
 }
 
 async function writeLine(file, record) {
@@ -253,6 +337,11 @@ async function main() {
 
   if (options.listAudio) {
     listAudioDevices();
+    return;
+  }
+
+  if (options.liveApi) {
+    await runLiveMode(options);
     return;
   }
 
