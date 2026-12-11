@@ -49,7 +49,17 @@ jobs:
 
       - name: Compile and run ledger regression tests
         working-directory: plugin/camera-bridge
-        run: mvn --batch-mode --no-transfer-progress clean verify
+        run: >-
+          mvn --batch-mode --no-transfer-progress clean verify
+          -Dmaven.wagon.http.retryHandler.count=5
+          -Daether.connector.http.retryHandler.count=5
+
+      - name: Build the test-only permission fixture
+        working-directory: plugin/permission-fixture
+        run: >-
+          mvn --batch-mode --no-transfer-progress clean package
+          -Dmaven.wagon.http.retryHandler.count=5
+          -Daether.connector.http.retryHandler.count=5
 
       - name: Record unit test evidence
         if: always()
@@ -73,6 +83,14 @@ jobs:
         with:
           name: orzmc-camera-recovery-plugin
           path: plugin/camera-bridge/target/OrzMCCameraRecovery.jar
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Publish the permission fixture jar for the least-privilege job
+        uses: actions/upload-artifact@v4
+        with:
+          name: orzmc-permission-fixture-plugin
+          path: plugin/permission-fixture/target/OrzMCPermissionFixture.jar
           if-no-files-found: error
           retention-days: 7
 
@@ -229,6 +247,12 @@ jobs:
           name: orzmc-camera-recovery-plugin
           path: plugin/camera-bridge/target
 
+      - name: Download the test-only permission fixture
+        uses: actions/download-artifact@v4
+        with:
+          name: orzmc-permission-fixture-plugin
+          path: plugin/permission-fixture/target
+
       - name: Verify CameraOperator fixture checksum
         shell: bash
         run: |
@@ -236,10 +260,6 @@ jobs:
           JAR="game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar"
           test -s "$JAR"
           echo "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f  $JAR" | sha256sum --check
-
-      - name: Build the test-only permission fixture
-        working-directory: plugin/permission-fixture
-        run: mvn --batch-mode --no-transfer-progress clean package
 
       - name: Assemble isolated plugin directory
         shell: bash
