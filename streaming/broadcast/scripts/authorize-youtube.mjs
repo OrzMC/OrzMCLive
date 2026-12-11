@@ -65,22 +65,66 @@ const exchangeParams = (code, redirectUri) => ({
   grant_type: 'authorization_code',
 });
 
+function inWsl() {
+  try {
+    return /microsoft|wsl/i.test(require('node:fs').readFileSync('/proc/version', 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
+function hostGateway() {
+  const result = spawnSync('sh', ['-c', "ip route show default 2>/dev/null | awk '{print $3}'"], { encoding: 'utf8' });
+  return (result.stdout ?? '').trim() || null;
+}
+
+/** Explains why a proxy is probably unreachable, with the fix for this host. */
+function explainProxyFailure() {
+  if (!/(127.0.0.1|localhost)/.test(proxy ?? '')) return;
+  if (inWsl()) {
+    const gateway = hostGateway();
+    console.error('');
+    console.error('Detected WSL: 127.0.0.1 inside the Linux VM is NOT the Windows host.');
+    console.error('Use the host address for the proxy, for example:');
+    console.error(`  ip route show default | awk '{print $3}'${gateway ? '   # -> ' + gateway : ''}`);
+    console.error(`  HTTPS_PROXY=http://${gateway ?? '<windows-host-ip>'}:7890 node scripts/authorize-youtube.mjs ...`);
+    console.error('Alternatively run this script from Windows (PowerShell) where 127.0.0.1 is the host.');
+  } else {
+    console.error('');
+    console.error('127.0.0.1 does not look like a running proxy. Check the port, or run the script in the');
+    console.error('same environment as the browser (Windows host / desktop session).');
+  }
+}
+
 /** Token exchange through curl, which honours proxy settings (Node's fetch does not). */
 function exchangeViaCurl(code, redirectUri) {
-  const args = ['-sS', '--proxy', proxy, '-X', 'POST', TOKEN_URL];
+  const args = ['-sS', '--max-time', '60', '--proxy', proxy, '-X', 'POST', TOKEN_URL];
   for (const [key, value_] of Object.entries(exchangeParams(code, redirectUri))) {
     args.push('--data-urlencode', `${key}=${value_}`);
   }
   const result = spawnSync('curl', args, { encoding: 'utf8' });
   if (result.error) {
-    console.error(`curl failed: ${result.error.message}`);
+    console.error(`curl could not start: ${result.error.message}`);
+    process.exit(3);
+  }
+  if (result.status !== 0) {
+    console.error(`curl exited with code ${result.status}`);
+    const tail = (result.stderr ?? '').trim().split('\n').filter(Boolean).slice(-3).join(' | ');
+    if (tail) console.error(`curl: ${tail}`);
+    explainProxyFailure();
+    process.exit(3);
+  }
+  const text = (result.stdout ?? '').trim();
+  if (!text) {
+    console.error('curl returned an empty body: the proxy accepted the connection but did not forward HTTPS.');
+    explainProxyFailure();
     process.exit(3);
   }
   try {
-    return JSON.parse(result.stdout);
+    return JSON.parse(text);
   } catch {
     console.error('Token exchange returned non-JSON output:');
-    console.error(result.stdout?.slice(0, 400));
+    console.error(text.slice(0, 400));
     process.exit(3);
   }
 }

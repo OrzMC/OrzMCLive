@@ -531,3 +531,67 @@ NODE_USE_ENV_PROXY=1 HTTPS_PROXY=http://127.0.0.1:7890 \
 | `fetch failed` + 网络提示 | 网络/代理问题（不是凭证） | 按 §12.1 配置代理 |
 | `invalid_grant` | refresh token 过期/被撤销 | 重新授权；Testing 状态 7 天过期 |
 | `403 … not enabled` | 频道未开通直播 | 在 Studio 开通直播功能 |
+
+### 12.3 WSL 里代理不通（`curl: (7) Failed to connect ... via 127.0.0.1`）
+
+症状：走方法 A/B 时 `curl exited with code 7`，代理写的是 `127.0.0.1:7890`。
+
+原因：**WSL2 里的 `127.0.0.1` 是 Linux 虚拟机自己**，不是 Windows 主机；而且 Windows 上的
+代理软件默认只监听 `127.0.0.1`，WSL 访问不到。
+
+三种解法（任选其一）：
+
+**A. 代理软件开启 Allow LAN，WSL 用主机地址（最快）**
+
+1. 在 Clash/V2Ray 等代理软件里打开 "Allow LAN"（监听 `0.0.0.0:7890`）
+2. 在 WSL 里取主机地址：
+
+```bash
+ip route show default | awk '{print $3}'     # 通常 172.x.x.1
+```
+
+3. 用它作为代理重跑：
+
+```bash
+HTTPS_PROXY=http://172.x.x.1:7890 \
+YOUTUBE_CLIENT_ID=... YOUTUBE_CLIENT_SECRET=... \
+node scripts/authorize-youtube.mjs --manual
+# 浏览器授权后复制 code
+HTTPS_PROXY=http://172.x.x.1:7890 \
+YOUTUBE_CLIENT_ID=... YOUTUBE_CLIENT_SECRET=... \
+node scripts/authorize-youtube.mjs --code "<code>"
+```
+
+**B. WSL 启用 mirrored 网络（Windows 11，改一次永久生效）**
+
+在 `%UserProfile%\.wslconfig` 中加入：
+
+```ini
+[wsl2]
+networkingMode=mirrored
+```
+
+然后 `wsl --shutdown` 重启 WSL。之后 WSL 里的 `127.0.0.1:7890` 就是 Windows 的代理。
+
+**C. 在 Windows 侧运行脚本**
+
+如果 Windows 上装了 Node，直接在 PowerShell 里跑（`127.0.0.1:7890` 即主机代理）：
+
+```powershell
+cd E:\dev\OrzMCLive\streaming\broadcast
+$env:HTTPS_PROXY="http://127.0.0.1:7890"
+$env:YOUTUBE_CLIENT_ID="..."; $env:YOUTUBE_CLIENT_SECRET="..."
+node scripts\authorize-youtube.mjs --manual
+```
+
+注意：**loopback 回调方向不同**。Windows 浏览器 → WSL 的 `127.0.0.1:<port>` 通常可用（WSL2 的
+localhostForwarding），而 WSL 脚本 → Windows 代理需要上面的主机地址；用 `--manual` 可以完全避开回调问题。
+
+### 12.4 凭证泄漏后的处置
+
+如果 `client secret` 或 `refresh token` 出现在截图、聊天、日志或工单里：
+
+1. Google Cloud → 凭据 → 该 OAuth client → **重置密钥**（旧 secret 立即失效）
+2. 重新跑授权脚本拿新的 refresh token（重置 secret 会使旧 refresh token 失效）
+3. 更新仓库 secret：`gh secret set YOUTUBE_CLIENT_SECRET` / `gh secret set YOUTUBE_REFRESH_TOKEN`
+4. 检查 GitHub Actions 日志与 artifact 中没有出现新值（本项目所有日志都做了脱敏）
