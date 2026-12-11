@@ -5,6 +5,13 @@ name: YouTube Push Smoke
 # accepted as a workflow input (inputs are recorded in the public run metadata).
 on:
   workflow_dispatch:
+  # workflow_dispatch is only registered on the default branch, so a path-filtered push
+  # trigger lets the same job run from the working branch without touching main.
+  push:
+    branches:
+      - feat/cameraoperator-recovery-adapter
+    paths:
+      - 'streaming/broadcast/.smoke-trigger'
     inputs:
       seconds:
         description: 'Push duration in seconds (default 60)'

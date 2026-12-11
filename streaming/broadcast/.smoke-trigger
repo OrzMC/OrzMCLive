@@ -1,0 +1,7 @@
+One-shot trigger for the manual YouTube smoke run.
+
+Changing this file (any content change) makes the path-filtered push trigger start
+.github/workflows/streaming-yt-smoke.yml on the working branch, without requiring the
+workflow to be registered on the default branch.
+
+Last change: 2026-12-11T08:34:56Z
