@@ -18,6 +18,7 @@
 import { createServer } from 'node:http';
 import { createInterface } from 'node:readline/promises';
 import { spawnSync } from 'node:child_process';
+import net from 'node:net';
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -79,25 +80,49 @@ function hostGateway() {
 }
 
 /** Explains why a proxy is probably unreachable, with the fix for this host. */
-function explainProxyFailure() {
-  if (!/(127.0.0.1|localhost)/.test(proxy ?? '')) return;
-  if (inWsl()) {
+const COMMON_PROXY_PORTS = [7890, 7897, 7891, 10808, 10809, 1080, 8888, 8080, 8118];
+
+function portOpen(port, host = '127.0.0.1', timeoutMs = 300) {
+  return new Promise((resolvePromise) => {
+    const socket = net.createConnection({ host, port });
+    const done = (open) => {
+      socket.destroy();
+      resolvePromise(open);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once('connect', () => done(true));
+    socket.once('timeout', () => done(false));
+    socket.once('error', () => done(false));
+  });
+}
+
+async function explainProxyFailure() {
+  const openPorts = [];
+  for (const port of COMMON_PROXY_PORTS) {
+    if (await portOpen(port)) openPorts.push(port);
+  }
+  console.error('');
+  if (openPorts.length > 0) {
+    console.error(`A local proxy IS listening on 127.0.0.1:${openPorts.join(', ')}.`);
+    console.error('HTTPS_PROXY probably points at the wrong port. Retry with:');
+    console.error(`  HTTPS_PROXY=http://127.0.0.1:${openPorts[0]} node scripts/authorize-youtube.mjs ...`);
+  } else {
+    console.error(`No common proxy port answered on 127.0.0.1 (checked ${COMMON_PROXY_PORTS.join(', ')}).`);
+    console.error('Your browser may use a PAC file, an extension or a remote proxy, so the token exchange');
+    console.error('has no usable proxy. Easiest fix: use OAuth Playground in the browser (runbook 12.5),');
+    console.error('so the exchange happens inside the browser session.');
+  }
+  if (/\b(127\.0\.0\.1|localhost)\b/.test(proxy ?? '') && inWsl()) {
     const gateway = hostGateway();
     console.error('');
     console.error('Detected WSL: 127.0.0.1 inside the Linux VM is NOT the Windows host.');
-    console.error('Use the host address for the proxy, for example:');
     console.error(`  ip route show default | awk '{print $3}'${gateway ? '   # -> ' + gateway : ''}`);
     console.error(`  HTTPS_PROXY=http://${gateway ?? '<windows-host-ip>'}:7890 node scripts/authorize-youtube.mjs ...`);
-    console.error('Alternatively run this script from Windows (PowerShell) where 127.0.0.1 is the host.');
-  } else {
-    console.error('');
-    console.error('127.0.0.1 does not look like a running proxy. Check the port, or run the script in the');
-    console.error('same environment as the browser (Windows host / desktop session).');
+    console.error('Or run this script from Windows (PowerShell) where 127.0.0.1 is the host.');
   }
 }
-
 /** Token exchange through curl, which honours proxy settings (Node's fetch does not). */
-function exchangeViaCurl(code, redirectUri) {
+async function exchangeViaCurl(code, redirectUri) {
   const args = ['-sS', '--max-time', '60', '--proxy', proxy, '-X', 'POST', TOKEN_URL];
   for (const [key, value_] of Object.entries(exchangeParams(code, redirectUri))) {
     args.push('--data-urlencode', `${key}=${value_}`);
@@ -111,13 +136,13 @@ function exchangeViaCurl(code, redirectUri) {
     console.error(`curl exited with code ${result.status}`);
     const tail = (result.stderr ?? '').trim().split('\n').filter(Boolean).slice(-3).join(' | ');
     if (tail) console.error(`curl: ${tail}`);
-    explainProxyFailure();
+    await explainProxyFailure();
     process.exit(3);
   }
   const text = (result.stdout ?? '').trim();
   if (!text) {
     console.error('curl returned an empty body: the proxy accepted the connection but did not forward HTTPS.');
-    explainProxyFailure();
+    await explainProxyFailure();
     process.exit(3);
   }
   try {
@@ -133,7 +158,7 @@ async function exchange(code, redirectUri) {
   let payload;
   if (proxy) {
     console.error(`Using proxy for the token exchange: ${proxy}`);
-    payload = exchangeViaCurl(code, redirectUri);
+    payload = await exchangeViaCurl(code, redirectUri);
   } else {
     let response;
     try {

@@ -595,3 +595,39 @@ localhostForwarding），而 WSL 脚本 → Windows 代理需要上面的主机�
 2. 重新跑授权脚本拿新的 refresh token（重置 secret 会使旧 refresh token 失效）
 3. 更新仓库 secret：`gh secret set YOUTUBE_CLIENT_SECRET` / `gh secret set YOUTUBE_REFRESH_TOKEN`
 4. 检查 GitHub Actions 日志与 artifact 中没有出现新值（本项目所有日志都做了脱敏）
+
+### 12.5 OAuth Playground：在浏览器里完成全部交换（推荐用于网络受限环境）
+
+当本地 `curl`/Node 都拿不到代理时，Playground 在**浏览器里**完成授权与 token 交换，
+复用浏览器已有的代理，不需要任何本地网络配置。
+
+1. Google Cloud → 凭据 → **创建凭据 → OAuth 客户端 ID → Web 应用**
+2. "已获授权的重定向 URI" 添加：`https://developers.google.com/oauthplayground`
+3. 记下该 **Web client** 的 client id / secret（之后 CI 用这一对，不是桌面应用那个）
+4. 打开 <https://developers.google.com/oauthplayground/>，点右上角 ⚙
+5. 勾选 *Use your own OAuth credentials*，填入 Web client 的 id/secret，关闭设置
+6. 左侧 "Input your own scopes" 填 `https://www.googleapis.com/auth/youtube`，点 **Authorize APIs**
+7. 选择账号 → 授权（未验证应用会提示，点"高级 → 继续"）
+8. 回到 Playground，点 **Exchange authorization code for tokens**
+9. 在响应里复制 `refresh_token`
+
+注意：
+
+- 只有**首次**授权才返回 `refresh_token`。若响应里没有，去
+  <https://myaccount.google.com/permissions> 撤销该 client 的授权后重来
+- `refresh_token` 与 client 绑定：Playground（Web client）签发的 token 必须配 Web client 的 id/secret 使用
+- 桌面应用（Desktop）类型的 client **不能**用于 Playground（redirect URI 不在白名单）
+
+### 12.6 代理端口自查
+
+授权脚本现在会在 curl 失败时**自动探测本机常见代理端口**（7890/7897/7891/10808/10809/1080/8888/8080/8118），
+并直接提示应该用哪个端口。典型输出：
+
+```
+A local proxy IS listening on 127.0.0.1:7897.
+HTTPS_PROXY probably points at the wrong port. Retry with:
+  HTTPS_PROXY=http://127.0.0.1:7897 node scripts/authorize-youtube.mjs ...
+```
+
+`check-youtube-auth.mjs` 在检测到 `HTTPS_PROXY` 时会改用 `curl` 发起请求（Node 的 fetch 不读代理），
+因此自检也只需要设置环境变量即可。

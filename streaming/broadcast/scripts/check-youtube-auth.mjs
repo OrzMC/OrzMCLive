@@ -11,6 +11,7 @@
  *   NODE_USE_ENV_PROXY=1 HTTPS_PROXY=http://127.0.0.1:7890 node scripts/check-youtube-auth.mjs
  */
 import { createYouTubeLiveApi } from '../src/youtube-live.js';
+import { spawnSync } from 'node:child_process';
 
 const credentials = {
   clientId: process.env.YOUTUBE_CLIENT_ID,
@@ -28,11 +29,49 @@ if (missing.length > 0) {
   process.exit(2);
 }
 
-console.log(`Proxy: ${process.env.HTTPS_PROXY ?? process.env.https_proxy ?? '(none)'}  NODE_USE_ENV_PROXY=${process.env.NODE_USE_ENV_PROXY ?? '0'}`);
+const proxy = process.env.HTTPS_PROXY ?? process.env.https_proxy ?? process.env.HTTP_PROXY ?? process.env.http_proxy;
+console.log(`Proxy: ${proxy ?? '(none)'}  NODE_USE_ENV_PROXY=${process.env.NODE_USE_ENV_PROXY ?? '0'}`);
+
+function curlJson(args) {
+  const result = spawnSync('curl', ['-sS', '--max-time', '60', ...args], { encoding: 'utf8' });
+  if (result.status !== 0) {
+    throw new Error(`curl exited with ${result.status}: ${(result.stderr ?? '').trim().split('\n').slice(-1)[0] ?? ''}`);
+  }
+  try {
+    return JSON.parse(result.stdout);
+  } catch {
+    throw new Error('curl returned non-JSON output');
+  }
+}
+
+/** Used when a proxy is configured: Node's fetch ignores the environment proxy. */
+function checkViaCurl() {
+  const params = [
+    '--proxy', proxy,
+    '-X', 'POST', 'https://oauth2.googleapis.com/token',
+    '--data-urlencode', 'client_id=' + credentials.clientId,
+    '--data-urlencode', 'client_secret=' + credentials.clientSecret,
+    '--data-urlencode', 'refresh_token=' + credentials.refreshToken,
+    '--data-urlencode', 'grant_type=refresh_token',
+  ];
+  const token = curlJson(params);
+  if (token.error) throw new Error(`OAuth refresh failed: ${token.error}`);
+  const list = curlJson([
+    '--proxy', proxy,
+    '-H', 'Authorization: Bearer ' + token.access_token,
+    'https://www.googleapis.com/youtube/v3/liveBroadcasts?part=id,snippet,status&broadcastStatus=all&maxResults=25',
+  ]);
+  if (list.error) throw new Error(`liveBroadcasts.list failed: ${list.error.message ?? 'unknown'}`);
+  return (list.items ?? []).map((item) => ({
+    id: item.id,
+    title: item.snippet?.title ?? null,
+    lifeCycleStatus: item.status?.lifeCycleStatus ?? null,
+    privacyStatus: item.status?.privacyStatus ?? null,
+  }));
+}
 
 try {
-  const api = createYouTubeLiveApi(credentials);
-  const broadcasts = await api.listBroadcasts({ broadcastStatus: 'all' });
+  const broadcasts = proxy ? checkViaCurl() : await createYouTubeLiveApi(credentials).listBroadcasts({ broadcastStatus: 'all' });
   console.log(`OAuth OK. Visible broadcasts: ${broadcasts.length}`);
   for (const broadcast of broadcasts.slice(0, 10)) {
     console.log(`  ${broadcast.lifeCycleStatus ?? '?'}\t${broadcast.privacyStatus ?? '?'}\t${broadcast.id}\t${broadcast.title ?? ''}`);
