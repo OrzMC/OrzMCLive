@@ -20,7 +20,7 @@
 - [ADR-0006：直播采集与推流实现路线（是否保留 OBS）](0006-capture-and-push-route.md) — PROPOSED，推荐 ffmpeg 直采直推替代 OBS，待确认直播机 OS、码率与平台层信号来源。
 - [ADR-0007：Java 客户端内嵌推流 mod 调研](0007-client-side-streaming-mod-survey.md) — ACCEPTED，结论：无成熟免费现成 mod，保持 ffmpeg 路线（附可复核的 API 调研数据）。
 - [ADR-0008：直播运行载体选择](0008-broadcast-host-options.md) — PROPOSED，结论：托管 runner 仅用于验证（已验证），生产建议受控机器；self-hosted 需限制触发方式。
-- [ADR-0009：多部署凭证策略与直播机载体边界](0009-credentials-and-host-boundaries.md) — PROPOSED，推荐 BYO 凭证（各部署方自建 OAuth 项目）＋直播机只需"受控机器"；含 Google 官方政策引用。
+- [ADR-0009：多部署凭证策略与直播机载体边界](0009-credentials-and-host-boundaries.md) — ACCEPTED；受控机器 + BYO 凭证，配置指南见 `docs/operations/byo-oauth-setup.md`。
 
 ## ADR 模板
 创建 `NNNN-short-title.md`：

@@ -169,7 +169,8 @@ async function runLiveMode(options) {
   };
   if (!credentials.clientId || !credentials.clientSecret || !credentials.refreshToken) {
     console.error('--live-api requires YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET and YOUTUBE_REFRESH_TOKEN.');
-    console.error('Generate the refresh token once with: node scripts/authorize-youtube.mjs');
+    console.error('Generate them once with: node scripts/authorize-youtube.mjs');
+    console.error('Step-by-step guide: docs/operations/byo-oauth-setup.md');
     process.exitCode = 3;
     return;
   }

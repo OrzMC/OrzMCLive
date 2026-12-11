@@ -5,6 +5,14 @@
 
 本目录只包含**只读**的健康探测工具，用于证明「OBS 说在推流」与「链路真的健康」可以区分。它不采集、不转码、不推流。
 
+## 0. 部署方须知（BYO 凭证）
+
+本项目**不提供公共 OAuth 应用**，也不托管他人的令牌。每个部署方自行创建 Google Cloud 项目、
+授权自己的频道，配额各自独立。完整步骤见
+[BYO OAuth 配置指南](../docs/operations/byo-oauth-setup.md)（约 10–15 分钟，自用无需审核）。
+
+只推固定推流码的话不需要 OAuth，设置 `BROADCAST_INGEST_URL` 即可。
+
 ## 1. 范围
 
 - **做**：通过 obs-websocket 5.x 读取 `GetVersion` / `GetStats` / `GetStreamStatus`，归一化成按层组织的 JSONL 采样，并给出 `ok` / `not-streaming` / `degraded` 判定。
