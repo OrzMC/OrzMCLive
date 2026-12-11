@@ -163,6 +163,32 @@ cd streaming/lab && ./local-recovery.sh
 结论：**RTMPS 会话建立、持续推流、进度采样与干净结束均成立**；YouTube 侧接受了该推流（否则 ffmpeg 会在数秒内以 RTMP 错误退出）。
 本次使用 `--capture lavfi` 测试图案，尚未验证 Minecraft 画面采集（CI 无游戏客户端），那一步需在直播机执行。
 
+### L3 桌面捕获冒烟：PASS（2026-12-11，Linux/Xvfb）
+
+[Run #48749522082](https://github.com/OrzMC/OrzMCLive/actions/runs/48749522082)
+
+| 指标 | 结果 |
+|---|---|
+| 采集 | `--capture desktop` → `x11grab` on `DISPLAY=:99`（Xvfb 1280x720，ffplay 测试图案作为窗口内容） |
+| 时长 | 60.0 秒（`outTimeMs=60000`） |
+| 健康采样 | 112 `ok` / 4 `degraded`（4 个均为启动瞬态） |
+| 实际帧率 | 30.13–30.14 fps（目标 30） |
+| 累计发送 | 5,086,596 字节（≈5.1 MB） |
+| 丢帧 | 1（60 秒内） |
+| 退出码 | 0 |
+| 密钥泄漏 | 0 |
+
+结论：**Linux 下的屏幕捕获 → 编码 → RTMPS 推流** 全链路可用；同时修掉了原实现的
+Linux 缺陷（旧代码把字面量 `desktop` 交给 `x11grab`，永远无法工作；现在使用 `$DISPLAY`）。
+
+### 三平台采集参数（已实现并单测覆盖）
+
+| 平台 | `--capture desktop` | `--capture window` | 备注 |
+|---|---|---|---|
+| Windows | `gdigrab -i desktop` | `gdigrab -i title="Minecraft*"` | 窗口捕获仅 Windows |
+| Linux | `x11grab -i $DISPLAY`（可加 `videoSize`） | 不支持（会明确报错） | 需 X/Wayland 或 Xvfb |
+| macOS | `avfoundation -i 1:none` | 不支持（会明确报错） | 屏幕索引用 `ffmpeg -f avfoundation -list_devices true -i ""` 确认 |
+
 ### 本地推流：被网络阻断（不是 key 的问题）
 
 | 检查 | 结果 |

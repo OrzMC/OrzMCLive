@@ -76,7 +76,8 @@ Java 版 Minecraft **没有内置推流能力**（Bedrock 有平台串流，Java
 | 可审计 | 采样与 supervisor 事件写入同一 JSONL（`type=sample|supervisor-event`） |
 | 密钥不落盘 | 仅 `BROADCAST_INGEST_URL` 环境变量；日志/JSONL 脱敏 |
 | 本地可复现验证 | `streaming/lab/local-recovery.sh`：切断接收端 → 观察退避重启 → 恢复推流 |
-| 真实平台冒烟 | 已通过：GitHub Actions runner→YouTube RTMPS 推流 60.27s、118 个 ok 采样、6.2 MB、0 丢帧、退出码 0（Run #48746316409） |
+| 真实平台冒烟（测试图案） | 已通过：GitHub Actions runner→YouTube RTMPS 推流 60.27s、118 个 ok 采样、6.2 MB、0 丢帧、退出码 0（Run #48746316409） |
+| 真实平台冒烟（屏幕捕获） | 已通过：Linux x11grab on Xvfb → YouTube RTMPS，60.0s、112 个 ok 采样、30.13fps、5.1 MB、退出码 0（Run #48749522082） |
 | 密钥不泄漏 | 冒烟日志与 artifact 中 key 出现次数为 0；`redactSecrets` 覆盖 ffmpeg stderr |
 
 仍待输入/未实现：客户端自动登录启动、告警通道（webhook/邮件）、YouTube Live API 自动建流。
