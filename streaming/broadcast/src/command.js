@@ -12,6 +12,7 @@ export function buildPushCommand({
   audio = null,
   ingestUrl,
   keyframeSeconds = 2,
+  platform = process.platform,
 }) {
   if (!capture || typeof capture.kind !== 'string') {
     throw new Error('capture.kind is required (desktop | window | lavfi | file)');
@@ -22,8 +23,8 @@ export function buildPushCommand({
   const args = ['-hide_banner', '-nostdin', '-nostats', '-loglevel', 'warning'];
 
   // ---- input ----
-  args.push(...captureArgs(capture));
-  if (audio) args.push(...audioArgs(audio));
+  args.push(...captureArgs(capture, platform));
+  if (audio) args.push(...audioArgs(audio, platform));
 
   // ---- encoding: YouTube wants H.264 + AAC, keyframe interval <= 4s ----
   args.push(
@@ -59,16 +60,16 @@ export function buildPushCommand({
   };
 }
 
-function captureArgs(capture) {
+function captureArgs(capture, platform = process.platform) {
+  const fps = positive(capture.fps, 30);
   switch (capture.kind) {
     case 'desktop':
-      return [
-        '-f', process.platform === 'win32' ? 'gdigrab' : 'x11grab',
-        '-framerate', String(positive(capture.fps, 30)),
-        '-i', capture.input ?? 'desktop',
-      ];
+      return desktopCapture(capture, fps, platform);
     case 'window':
-      return ['-f', 'gdigrab', '-framerate', String(positive(capture.fps, 30)), '-i', `title=${capture.title}`];
+      if (platform !== 'win32') {
+        throw new Error('window capture is only supported on Windows (gdigrab); use desktop capture here');
+      }
+      return ['-f', 'gdigrab', '-framerate', String(fps), '-i', `title=${capture.title}`];
     case 'lavfi':
       return ['-re', '-f', 'lavfi', '-i', capture.input ?? 'testsrc=size=1280x720:rate=30'];
     case 'file':
@@ -78,10 +79,31 @@ function captureArgs(capture) {
   }
 }
 
-function audioArgs(audio) {
+/**
+ * Desktop capture differs per platform:
+ *   Windows: gdigrab "desktop"
+ *   Linux:   x11grab against $DISPLAY (a display name, not the word "desktop")
+ *   macOS:   avfoundation, screen index on the video side and "none" for audio
+ */
+function desktopCapture(capture, fps, platform = process.platform) {
+  if (platform === 'win32') {
+    return ['-f', 'gdigrab', '-framerate', String(fps), '-i', capture.input ?? 'desktop'];
+  }
+  if (platform === 'darwin') {
+    const index = capture.screenIndex ?? '1';
+    return ['-f', 'avfoundation', '-framerate', String(fps), '-i', `${index}:none`];
+  }
+  const display = capture.input ?? process.env.DISPLAY ?? ':0.0';
+  const args = ['-f', 'x11grab', '-framerate', String(fps)];
+  if (capture.videoSize) args.push('-video_size', capture.videoSize);
+  args.push('-i', display);
+  return args;
+}
+
+function audioArgs(audio, platform = process.platform) {
   if (audio.kind === 'none') return [];
   if (audio.kind === 'device') {
-    const format = audio.format ?? (process.platform === 'win32' ? 'dshow' : 'alsa');
+    const format = audio.format ?? (platform === 'win32' ? 'dshow' : 'alsa');
     return ['-f', format, '-i', `audio=${audio.device}`];
   }
   if (audio.kind === 'lavfi') {

@@ -59,19 +59,57 @@ jobs:
           fi
           ffmpeg -version | head -1
 
+      - name: Prepare a virtual display for desktop capture
+        working-directory: streaming/broadcast
+        run: |
+          set -euo pipefail
+          CAPTURE=$(sed -n 's/^capture=//p' .smoke-args 2>/dev/null || true)
+          if [ "${CAPTURE:-lavfi}" != "desktop" ]; then
+            echo "capture mode is ${CAPTURE:-lavfi}; no virtual display needed"
+            exit 0
+          fi
+          sudo apt-get install -y -qq xvfb
+          Xvfb :99 -screen 0 1280x720x24 > /tmp/xvfb.log 2>&1 &
+          sleep 2
+          # Put a visible pattern on the virtual screen so x11grab has real content.
+          SDL_AUDIODRIVER=dummy DISPLAY=:99 ffplay -loglevel error -noborder \
+            -window_title ProbeScreen -f lavfi -i testsrc=size=1280x720:rate=30 \
+            > /tmp/ffplay.log 2>&1 &
+          sleep 3
+          echo "virtual display ready on :99"
+          tail -3 /tmp/ffplay.log || true
+
       - name: Push test pattern
         working-directory: streaming/broadcast
         env:
           BROADCAST_INGEST_URL: ${{ secrets.BROADCAST_INGEST_URL }}
-          # inputs.* only exists for workflow_dispatch, so push-triggered runs use these defaults.
-          SMOKE_SECONDS: ${{ inputs.seconds || '60' }}
-          SMOKE_BITRATE: ${{ inputs.bitrate || '2500k' }}
+          DISPLAY: :99
         run: |
           set -euo pipefail
-          echo "duration=${SMOKE_SECONDS}s bitrate=${SMOKE_BITRATE}"
+          CAPTURE=$(sed -n 's/^capture=//p' .smoke-args 2>/dev/null || true)
+          SECONDS_IN=$(sed -n 's/^seconds=//p' .smoke-args 2>/dev/null || true)
+          BITRATE_IN=$(sed -n 's/^bitrate=//p' .smoke-args 2>/dev/null || true)
+
+          case "${CAPTURE:-lavfi}" in
+            lavfi|desktop) CAPTURE="${CAPTURE:-lavfi}" ;;
+            *) echo "::error::.smoke-args capture must be lavfi or desktop"; exit 1 ;;
+          esac
+          case "${SECONDS_IN:-60}" in
+            ''|*[!0-9]*) echo "::error::.smoke-args seconds must be an integer"; exit 1 ;;
+            *) SMOKE_SECONDS="$SECONDS_IN" ;;
+          esac
+          case "${BITRATE_IN:-2500k}" in
+            *k) BITRATE="$BITRATE_IN" ;;
+            *) echo "::error::.smoke-args bitrate must look like 2500k"; exit 1 ;;
+          esac
+
+          echo "capture=$CAPTURE duration=${SMOKE_SECONDS}s bitrate=$BITRATE"
+          AUDIO_ARGS="--audio lavfi"
+          if [ "$CAPTURE" = "desktop" ]; then AUDIO_ARGS="--audio none"; fi
+
           node src/cli.js --execute \
-            --capture lavfi --audio lavfi \
-            --fps 30 --bitrate "$SMOKE_BITRATE" \
+            --capture "$CAPTURE" $AUDIO_ARGS \
+            --fps 30 --bitrate "$BITRATE" \
             --max-runtime "$SMOKE_SECONDS" \
             --degraded-restart 10 \
             --out samples.jsonl

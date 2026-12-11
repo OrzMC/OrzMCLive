@@ -23,10 +23,41 @@ test('uses -an and no audio encoder when audio is disabled', () => {
   assert.ok(!args.includes('-c:a'));
 });
 
-test('supports window capture with an explicit title', () => {
-  const { args } = buildPushCommand({ capture: { kind: 'window', title: 'Minecraft*' }, ingestUrl: ingest });
+test('supports window capture with an explicit title on Windows', () => {
+  const { args } = buildPushCommand({ capture: { kind: 'window', title: 'Minecraft*' }, ingestUrl: ingest, platform: 'win32' });
   assert.ok(args.includes('title=Minecraft*'));
   assert.ok(args.includes('gdigrab'));
+});
+
+test('window capture is rejected off Windows', () => {
+  for (const platform of ['linux', 'darwin']) {
+    assert.throws(
+      () => buildPushCommand({ capture: { kind: 'window', title: 'Minecraft*' }, ingestUrl: ingest, platform }),
+      /only supported on Windows/,
+    );
+  }
+});
+
+test('desktop capture uses the platform-appropriate input', () => {
+  const win = buildPushCommand({ capture: { kind: 'desktop' }, ingestUrl: ingest, platform: 'win32' }).args.join(' ');
+  assert.ok(win.includes('-f gdigrab'));
+  assert.ok(win.includes('-i desktop'));
+
+  const linux = buildPushCommand({ capture: { kind: 'desktop' }, ingestUrl: ingest, platform: 'linux' }).args.join(' ');
+  assert.ok(linux.includes('-f x11grab'));
+  assert.ok(linux.includes('-i :0.0'), 'linux must pass a display name, never the word desktop');
+
+  const linuxWithDisplay = buildPushCommand({
+    capture: { kind: 'desktop', input: ':99.0', videoSize: '1280x720' },
+    ingestUrl: ingest,
+    platform: 'linux',
+  }).args.join(' ');
+  assert.ok(linuxWithDisplay.includes('-video_size 1280x720'));
+  assert.ok(linuxWithDisplay.includes('-i :99.0'));
+
+  const mac = buildPushCommand({ capture: { kind: 'desktop' }, ingestUrl: ingest, platform: 'darwin' }).args.join(' ');
+  assert.ok(mac.includes('-f avfoundation'));
+  assert.ok(mac.includes('-i 1:none'));
 });
 
 test('rejects unsupported capture kinds and a missing ingest URL', () => {
