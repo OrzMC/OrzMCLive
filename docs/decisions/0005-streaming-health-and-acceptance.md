@@ -43,7 +43,7 @@ P0（摄像机能力与恢复）已通过隔离回归并由用户批准技术路
 | 进程层 | 操作系统进程/端口探测 | OBS 是否存活、版本、启动时长 |
 | 编码层 | obs-websocket 5.x `GetStats`（ActiveFps、AverageFrameRenderTime、RenderSkippedFrames、OutputSkippedFrames、CpuUsage、MemoryUsage、AvailableDiskSpace） | 需要启用 obs-websocket 并只监听 127.0.0.1 |
 | 传输层 | obs-websocket `GetStreamStatus`（outputActive、outputReconnecting、outputDuration、outputBytes） | 只反映本地推流状态 |
-| 平台层 | YouTube Live API `liveStreams.healthStatus`；Bilibili 无稳定的官方推流健康 API | **待决策**：Bilibili 用观众端探测、人工核对还是社区 API |
+| 平台层 | YouTube Live API `liveStreams.healthStatus`（**已接入并验证**：Run #48772246518 返回 `good`、`configurationIssues=[]`、`streamStatus=active`）；Bilibili 暂冻结 | Bilibili 恢复时再定：观众端探测 / 人工核对 / 社区 API |
 | 观众层 | 独立网络位置的拉流探测（ffprobe / 无头客户端） | 需要拉流地址与访问方式，**待决策** |
 
 ## Decision

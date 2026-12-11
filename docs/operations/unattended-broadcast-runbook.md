@@ -472,6 +472,28 @@ YouTube Data API 每天 10,000 单位（默认配额）：
 | `health=bad` 或 `configurationIssues` 非空 | 编码参数与 broadcast 设置不符（分辨率/帧率/码率/关键帧） | 对齐 `--live-resolution`/`--live-frame-rate` 与编码参数 |
 | 推流正常但 `health=noData` | 平台尚未收到足够数据或事件未开播 | 看 `listBroadcasts` 的状态；确认 bind 成功 |
 
+### 12.0 首次真实 Live API 冒烟：PASS（2026-12-11）
+
+[Run #48772246518](https://github.com/OrzMC/OrzMCLive/actions/runs/48772246518)
+
+```
+stream-created     streamId=mUpPpgQ…9853957  ingest=rtmps://a.rtmps.youtube.com/<redacted>  720p 30fps
+broadcast-created  broadcastId=7hQTB0aRFw8   unlisted
+bound
+push-finished      reason=ended code=0        (30 秒推流)
+broadcast-completed
+health             good  configurationIssues=[]  streamStatus=active
+broadcast-deleted / stream-deleted
+```
+
+采样：61 个（59 ok / 1 degraded 启动瞬态）。
+
+结论：**建流 → 绑定 → 自动开播 → 推流 30 秒 → 结束 → 读取平台健康 → 删除测试资源** 全链路可用，
+且 YouTube 侧 `healthStatus=good`、无配置问题。这是 ADR-0005「平台层健康」的第一个真实证据。
+
+说明：`delete=1` 会在结束后删除 stream 与 broadcast，因此 Studio 里**不会留下**这次测试直播；
+需要保留记录时把 `.smoke-args` 的 `delete` 设为 0。
+
 ### 12.1 网络受限（浏览器能开、脚本连不上 Google）
 
 症状：授权页能打开，但终端报 `Token exchange could not reach Google: fetch failed`，或 `--live-api` 报 `fetch failed`。
