@@ -380,6 +380,10 @@ node streaming/broadcast/src/cli.js --supervise --capture desktop \
 
 ## 12. 用 YouTube Live API 自动建流（路径 B）
 
+> 凭证归属：本项目**不发布公共 OAuth 应用**，每个部署方自建 Google Cloud 项目并授权自己的频道（BYO）。
+> 依据与边界见 [ADR-0009](../decisions/0009-credentials-and-host-boundaries.md)：Testing 状态 refresh token 7 天过期、
+> sensitive scope 的公共应用需要验证、配额是**项目级**共享。
+
 **为什么需要**：stream key 可以长期复用，但 **broadcast（直播事件）结束后不能重开**。只靠固定 key
 推流时，第二次之后往往"数据被接收但没有新视频"。用 Live API 可以让每次开播都自动创建并绑定新的
 broadcast，并在结束时收尾。

@@ -53,9 +53,10 @@
   - 需要仓库管理员权限修改 runner 注册与 workflow 触发策略（本次未授权）。
   - 机器仍需有人维护（系统更新、磁盘、网络）。
 
-### C. 自有机器直接运行（推荐用于生产）
+### C. 受控机器直接运行（推荐用于生产；不必是自有实物设备）
 
-一台常开机器（闲置 PC / 小主机 / 云主机），systemd（Linux）或 NSSM（Windows）托管：
+一台常开、长期可控的机器（闲置 PC / 小主机 / 云主机 / 云桌面），systemd（Linux）或 NSSM（Windows）托管。
+所有权形式不限，硬指标见 [ADR-0009](0009-credentials-and-host-boundaries.md)：
 
 ```
 Minecraft 客户端（摄像机账号）
