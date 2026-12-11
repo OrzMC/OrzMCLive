@@ -4,7 +4,7 @@ import { appendFile } from 'node:fs/promises';
 import { buildPushCommand, YOUTUBE_INGEST } from './command.js';
 import { DEFAULT_BROADCAST_THRESHOLDS, evaluateBroadcast, parseProgressBlock } from './progress.js';
 import { DEFAULT_BACKOFF, supervise } from './supervisor.js';
-import { looksUnredacted, redactUrl } from '../../shared/url.js';
+import { looksUnredacted, redactSecrets, redactUrl } from '../../shared/url.js';
 
 const USAGE = `Usage: node src/cli.js [--dry-run|--execute|--supervise] [options]
 
@@ -172,7 +172,7 @@ async function runPushSession({ options, ingestUrl, attempt, state }) {
   if (endedByDegraded) return { reason: 'degraded' };
   if (code !== 0) {
     const signed = typeof code === 'number' && code > 0x7fffffff ? code - 0x100000000 : code;
-    console.error(`ffmpeg exited with code ${signed}: ${stderrTail.split('\n').slice(-3).join(' | ')}`);
+    console.error(`ffmpeg exited with code ${signed}: ${redactSecrets(stderrTail, ingestUrl).split('\n').slice(-3).join(' | ')}`);
   }
   return { reason: code === 0 ? 'ended' : 'exit', code };
 }

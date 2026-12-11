@@ -14,7 +14,22 @@ export function redactUrl(raw) {
   }
 }
 
-/** Returns true when the URL still contains something that looks like a stream key. */
+/** Returns true when the text still contains something that looks like a stream key. */
 export function looksUnredacted(text) {
-  return typeof text === 'string' && /live2\/[^\s"']+/.test(text);
+  if (typeof text !== 'string') return false;
+  const matches = text.match(/live2\/[^\s"']+/g) ?? [];
+  return matches.some((match) => !match.startsWith('live2/<redacted>'));
+}
+
+/**
+ * Removes stream keys from free text (ffmpeg stderr, platform error messages).
+ * The explicit ingest URL is used first, then a generic pattern catches any other key.
+ */
+export function redactSecrets(text, ingestUrl) {
+  let out = String(text ?? '');
+  if (typeof ingestUrl === 'string' && ingestUrl.length > 0) {
+    const key = ingestUrl.split('/').filter(Boolean).pop();
+    if (key && key.length >= 4) out = out.split(key).join('<redacted>');
+  }
+  return out.replace(/live2\/[A-Za-z0-9._~-]{4,}/g, 'live2/<redacted>');
 }

@@ -1,0 +1,99 @@
+name: YouTube Push Smoke
+
+# Manual only: real pushes consume bandwidth and send content to a real platform.
+# The stream key lives in the repository secret BROADCAST_INGEST_URL and is never
+# accepted as a workflow input (inputs are recorded in the public run metadata).
+on:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: 'Push duration in seconds (default 60)'
+        required: false
+        default: '60'
+      bitrate:
+        description: 'Video bitrate (default 2500k)'
+        required: false
+        default: '2500k'
+
+permissions:
+  contents: read
+
+jobs:
+  push-smoke:
+    name: Push a test pattern to YouTube and sample the local health
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check that the ingest secret exists
+        env:
+          BROADCAST_INGEST_URL: ${{ secrets.BROADCAST_INGEST_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BROADCAST_INGEST_URL:-}" ]; then
+            echo "::error::Repository secret BROADCAST_INGEST_URL is missing."
+            exit 1
+          fi
+          echo "ingest secret present (length ${#BROADCAST_INGEST_URL}); value is never printed"
+
+      - name: Ensure ffmpeg
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg > /dev/null || ! command -v ffprobe > /dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+          ffmpeg -version | head -1
+
+      - name: Push test pattern
+        working-directory: streaming/broadcast
+        env:
+          BROADCAST_INGEST_URL: ${{ secrets.BROADCAST_INGEST_URL }}
+        run: |
+          set -euo pipefail
+          node src/cli.js --execute \
+            --capture lavfi --audio lavfi \
+            --fps 30 --bitrate "${{ inputs.bitrate }}" \
+            --max-runtime "${{ inputs.seconds }}" \
+            --degraded-restart 10 \
+            --out samples.jsonl
+
+      - name: Summarise samples
+        if: always()
+        working-directory: streaming/broadcast
+        run: |
+          set -euo pipefail
+          {
+            echo "## YouTube push smoke"
+            echo
+            if [ -f samples.jsonl ]; then
+              echo "- samples: $(grep -c '"type":"sample"' samples.jsonl || true)"
+              echo "- verdicts:"
+              echo '```'
+              grep -o '"status":"[a-z-]*"' samples.jsonl | sort | uniq -c || true
+              echo '```'
+              echo "- first and last sample (ingest already redacted):"
+              echo '```'
+              head -1 samples.jsonl | cut -c1-400 || true
+              tail -1 samples.jsonl | cut -c1-400 || true
+              echo '```'
+            else
+              echo "- no samples were written"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload samples
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yt-smoke-samples
+          path: streaming/broadcast/samples.jsonl
+          if-no-files-found: warn
+          retention-days: 7
