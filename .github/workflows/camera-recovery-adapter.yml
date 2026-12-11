@@ -56,10 +56,15 @@ jobs:
 
       - name: Build the test-only permission fixture
         working-directory: plugin/permission-fixture
-        run: >-
-          mvn --batch-mode --no-transfer-progress clean package
-          -Dmaven.wagon.http.retryHandler.count=5
-          -Daether.connector.http.retryHandler.count=5
+        shell: bash
+        run: |
+          set -euo pipefail
+          MVN_ARGS="--batch-mode --no-transfer-progress clean package -Dmaven.wagon.http.retryHandler.count=5 -Daether.connector.http.retryHandler.count=5"
+          if ! mvn $MVN_ARGS; then
+            echo "::warning::first fixture build failed (likely Maven Central rate limit); retrying once"
+            sleep 30
+            mvn $MVN_ARGS
+          fi
 
       - name: Record unit test evidence
         if: always()
