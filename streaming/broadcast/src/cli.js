@@ -183,15 +183,16 @@ async function runLiveMode(options) {
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 
-  const push = options.mode === 'supervise'
-    ? ({ ingestUrl }) => supervise({
+  // runLiveSession calls push(ingestUrl) with a string; keep this signature in sync.
+  const push = (ingestUrl) => (options.mode === 'supervise'
+    ? supervise({
       runSession: ({ attempt }) => runPushSession({ options, ingestUrl, attempt, state }),
       backoff: DEFAULT_BACKOFF,
       maxRestarts: options.maxRestarts,
       onEvent: (event) => emitEvent(options, event),
       isStopped: () => state.stopped,
     })
-    : ({ ingestUrl }) => runPushSession({ options, ingestUrl, attempt: 1, state });
+    : runPushSession({ options, ingestUrl, attempt: 1, state }));
 
   try {
     const result = await runLiveSession({

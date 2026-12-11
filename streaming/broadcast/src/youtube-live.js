@@ -94,12 +94,17 @@ export function createYouTubeLiveApi({
       if (!info.ingestionAddress || !info.streamName) {
         throw new YouTubeApiError('liveStreams.insert did not return an ingestion address/key');
       }
+      const address = String(info.ingestionAddress);
+      // YouTube accepts the same stream key on the TLS endpoint; prefer it so the key is not
+      // sent in clear text. Only rewrite the documented rtmp host.
+      const secureAddress = address.replace(/^rtmp:\/\/a\.rtmp\.youtube\.com\/live2$/, 'rtmps://a.rtmps.youtube.com/live2');
       return {
         id: payload.id,
         title: payload.snippet?.title ?? title,
-        ingestionAddress: info.ingestionAddress,
+        ingestionAddress: secureAddress,
         streamName: info.streamName,
-        ingestUrl: `${info.ingestionAddress}/${info.streamName}`,
+        ingestUrl: `${secureAddress}/${info.streamName}`,
+        tls: secureAddress !== address,
       };
     },
 

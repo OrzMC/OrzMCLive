@@ -13,3 +13,5 @@ Trigger desktop-capture smoke: 2026-12-11T08:57:16Z
 Trigger desktop+audio smoke: 2026-12-11T09:08:28Z
 
 Trigger Live API smoke: 2026-12-11T11:19:00Z
+
+Retry Live API smoke after fixing the push handler signature: 2026-12-11T11:21:01Z
