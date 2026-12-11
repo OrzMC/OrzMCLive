@@ -147,6 +147,22 @@ cd streaming/lab && ./local-recovery.sh
 
 ## 9. L3 冒烟尝试记录（2026-12-11）
 
+### L3 真实推流冒烟：PASS（2026-12-11，GitHub Actions runner）
+
+[Run #48746316409](https://github.com/OrzMC/OrzMCLive/actions/runs/48746316409)（`workflow_dispatch` 之外的路径触发，见下）
+
+| 指标 | 结果 |
+|---|---|
+| 推流时长 | 60.27 秒（`outTimeMs=60267`），采样间隔 0.5 秒 |
+| 健康采样 | 118 个 `ok` / 1 个 `degraded`（首个采样 `no-frames-captured`，属启动瞬态） |
+| 累计发送 | 6,166,003 字节（约 6.2 MB） |
+| 丢帧 | 0 |
+| 退出码 | 0（`--max-runtime` 到期干净结束） |
+| 密钥泄漏 | 0（日志与 artifact 中均未出现 key） |
+
+结论：**RTMPS 会话建立、持续推流、进度采样与干净结束均成立**；YouTube 侧接受了该推流（否则 ffmpeg 会在数秒内以 RTMP 错误退出）。
+本次使用 `--capture lavfi` 测试图案，尚未验证 Minecraft 画面采集（CI 无游戏客户端），那一步需在直播机执行。
+
 ### 本地推流：被网络阻断（不是 key 的问题）
 
 | 检查 | 结果 |
