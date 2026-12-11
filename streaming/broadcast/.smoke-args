@@ -1,7 +1,11 @@
 # Parameters for the YouTube smoke run. Read by .github/workflows/streaming-yt-smoke.yml.
 # capture: lavfi (test pattern) or desktop (Xvfb screen capture on Linux)
 # audio:   none | lavfi (synthetic tone) | device | desktop
+# live:    0 = push to the fixed BROADCAST_INGEST_URL, 1 = create the stream/broadcast via Live API
+# delete:  live=1 only: delete the stream and broadcast afterwards (1) or keep them (0)
 capture=desktop
 audio=lavfi
-seconds=45
+seconds=30
 bitrate=2500k
+live=0
+delete=1

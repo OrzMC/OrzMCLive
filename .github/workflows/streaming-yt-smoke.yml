@@ -39,16 +39,31 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Check that the ingest secret exists
+      - name: Check that the required secrets exist
         env:
           BROADCAST_INGEST_URL: ${{ secrets.BROADCAST_INGEST_URL }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
         run: |
           set -euo pipefail
-          if [ -z "${BROADCAST_INGEST_URL:-}" ]; then
-            echo "::error::Repository secret BROADCAST_INGEST_URL is missing."
-            exit 1
+          LIVE=$(sed -n 's/^live=//p' streaming/broadcast/.smoke-args 2>/dev/null || true)
+          if [ "${LIVE:-0}" = "1" ]; then
+            for name in YOUTUBE_CLIENT_ID YOUTUBE_CLIENT_SECRET YOUTUBE_REFRESH_TOKEN; do
+              eval "value=\${name}"
+              if [ -z "${value}" ]; then
+                echo "::error::live=1 requires the repository secret ${name}"
+                exit 1
+              fi
+            done
+            echo "live mode: OAuth secrets present (values are never printed)"
+          else
+            if [ -z "${BROADCAST_INGEST_URL:-}" ]; then
+              echo "::error::Repository secret BROADCAST_INGEST_URL is missing."
+              exit 1
+            fi
+            echo "fixed-key mode: ingest secret present (length ${#BROADCAST_INGEST_URL})"
           fi
-          echo "ingest secret present (length ${#BROADCAST_INGEST_URL}); value is never printed"
 
       - name: Ensure ffmpeg
         run: |
@@ -83,6 +98,9 @@ jobs:
         working-directory: streaming/broadcast
         env:
           BROADCAST_INGEST_URL: ${{ secrets.BROADCAST_INGEST_URL }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           DISPLAY: :99
         run: |
           set -euo pipefail
@@ -108,10 +126,18 @@ jobs:
             *) echo "::error::.smoke-args audio must be none, lavfi, device or desktop"; exit 1 ;;
           esac
 
-          echo "capture=$CAPTURE audio=$AUDIO duration=${SMOKE_SECONDS}s bitrate=$BITRATE"
-          AUDIO_ARGS="--audio $AUDIO"
+          LIVE=$(sed -n 's/^live=//p' .smoke-args 2>/dev/null || true)
+          DELETE=$(sed -n 's/^delete=//p' .smoke-args 2>/dev/null || true)
 
-          node src/cli.js --execute \
+          echo "capture=$CAPTURE audio=$AUDIO duration=${SMOKE_SECONDS}s bitrate=$BITRATE live=${LIVE:-0}"
+          AUDIO_ARGS="--audio $AUDIO"
+          LIVE_ARGS=""
+          if [ "${LIVE:-0}" = "1" ]; then
+            LIVE_ARGS="--live-api --privacy unlisted --live-resolution 720p --live-frame-rate 30fps"
+            if [ "${DELETE:-1}" = "1" ]; then LIVE_ARGS="$LIVE_ARGS --delete-after"; fi
+          fi
+
+          node src/cli.js $LIVE_ARGS --execute \
             --capture "$CAPTURE" $AUDIO_ARGS \
             --fps 30 --bitrate "$BITRATE" \
             --max-runtime "$SMOKE_SECONDS" \
