@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { appendFile } from 'node:fs/promises';
 import { buildPushCommand, YOUTUBE_INGEST } from './command.js';
 import { DEFAULT_BROADCAST_THRESHOLDS, evaluateBroadcast, parseProgressBlock } from './progress.js';
@@ -17,7 +17,13 @@ Options:
   --path <file>              Media path for --capture file
   --fps <n>                  Video frame rate (default 30)
   --bitrate <rate>           Video bitrate (default 4000k)
-  --audio <none|lavfi>       Audio source (default none)
+  --audio <kind>             none | lavfi | device | desktop | avfoundation (default none)
+                             desktop = system output: Linux pulse monitor, macOS avfoundation
+                             Windows needs "Stereo Mix" or a virtual cable: use --audio device
+  --audio-device <value>     Device name (Windows dshow), source (Linux pulse/alsa), index (macOS)
+  --audio-sink <name>        Linux: sink whose .monitor to record (default: default)
+  --audio-format <fmt>       Linux: pulse (default) or alsa
+  --list-audio               Print the audio devices ffmpeg/the OS reports, then exit
   --out <file>               Append JSONL samples and supervisor events
   --max-runtime <seconds>    Stop the session after N seconds (clean end, code 0)
   --degraded-restart <n>     Restart after N consecutive degraded samples (default 3)
@@ -38,6 +44,7 @@ function parseArgs(argv) {
     audio: null,
     degradedRestart: 3,
     maxRestarts: 5,
+    audioKind: 'none',
   };
   const rest = [...argv];
   while (rest.length > 0) {
@@ -55,10 +62,12 @@ function parseArgs(argv) {
     else if (arg === '--path') options.capture.path = rest.shift();
     else if (arg === '--fps') options.video.fps = Number(rest.shift());
     else if (arg === '--bitrate') options.video.bitrate = rest.shift();
-    else if (arg === '--audio') {
-      const kind = rest.shift();
-      options.audio = kind === 'none' ? null : { kind };
-    } else if (arg === '--out') options.out = rest.shift();
+    else if (arg === '--audio') options.audioKind = rest.shift();
+    else if (arg === '--audio-device') options.audioDevice = rest.shift();
+    else if (arg === '--audio-sink') options.audioSink = rest.shift();
+    else if (arg === '--audio-format') options.audioFormat = rest.shift();
+    else if (arg === '--list-audio') options.listAudio = true;
+    else if (arg === '--out') options.out = rest.shift();
     else if (arg === '--max-runtime') options.maxRuntimeSeconds = Number(rest.shift());
     else if (arg === '--degraded-restart') options.degradedRestart = Number(rest.shift());
     else if (arg === '--max-restarts') options.maxRestarts = Number(rest.shift());
@@ -74,7 +83,54 @@ function parseArgs(argv) {
   if (options.maxRuntimeSeconds !== undefined && !(options.maxRuntimeSeconds > 0)) throw new Error('--max-runtime must be positive');
   if (!(options.degradedRestart >= 1)) throw new Error('--degraded-restart must be >= 1');
   if (!(options.maxRestarts >= 0)) throw new Error('--max-restarts must be >= 0');
+  const kinds = ['none', 'lavfi', 'device', 'desktop', 'avfoundation'];
+  if (!kinds.includes(options.audioKind)) {
+    throw new Error(`--audio must be one of ${kinds.join(', ')}`);
+  }
+  options.audio = options.audioKind === 'none'
+    ? null
+    : {
+      kind: options.audioKind,
+      ...(options.audioDevice ? { device: options.audioDevice } : {}),
+      ...(options.audioSink ? { sink: options.audioSink } : {}),
+      ...(options.audioFormat ? { format: options.audioFormat } : {}),
+    };
   return options;
+}
+
+/**
+ * Lists audio devices with the platform's native tool. ffmpeg prints device tables to stderr,
+ * so both streams are shown; a non-zero exit is expected (the probe input is a dummy).
+ */
+function listAudioDevices() {
+  const platform = process.platform;
+  let command;
+  let args;
+  if (platform === 'win32') {
+    command = 'ffmpeg';
+    args = ['-hide_banner', '-list_devices', 'true', '-f', 'dshow', '-i', 'dummy'];
+  } else if (platform === 'darwin') {
+    command = 'ffmpeg';
+    args = ['-hide_banner', '-f', 'avfoundation', '-list_devices', 'true', '-i', ''];
+  } else {
+    command = 'pactl';
+    args = ['list', 'short', 'sources'];
+  }
+  console.log(`# ${command} ${args.join(' ')}`);
+  const result = spawnSync(command, args, { encoding: 'utf8' });
+  if (result.error) {
+    console.error(`Cannot list audio devices: ${result.error.message}`);
+    console.error('Windows/macOS: install ffmpeg. Linux: install pulseaudio-utils (pactl) or pass --audio-format alsa.');
+    process.exitCode = 3;
+    return;
+  }
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim();
+  console.log(output || '(no devices reported)');
+  console.log('');
+  console.log('Hint: use --audio device --audio-device "<entry>" with one of the names above.');
+  if (platform === 'linux') {
+    console.log('      For system sound pick a source ending in ".monitor", or use --audio desktop --audio-sink <sink>.');
+  }
 }
 
 async function writeLine(file, record) {
@@ -192,6 +248,11 @@ async function main() {
   }
   if (options.help) {
     console.log(USAGE);
+    return;
+  }
+
+  if (options.listAudio) {
+    listAudioDevices();
     return;
   }
 

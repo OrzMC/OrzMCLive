@@ -73,3 +73,85 @@ test('the summary never contains the stream key', () => {
   assert.equal(summary.ingest, redactUrl(ingest));
   assert.equal(looksUnredacted(JSON.stringify(summary)), false);
 });
+
+test('maps video and a Windows dshow device explicitly', () => {
+  const { args } = buildPushCommand({
+    capture: { kind: 'window', title: 'Minecraft*' },
+    audio: { kind: 'device', device: 'CABLE Output (VB-Audio Virtual Cable)' },
+    ingestUrl: ingest,
+    platform: 'win32',
+  });
+  const joined = args.join(' ');
+  assert.ok(joined.includes('-f dshow'));
+  assert.ok(args.includes('audio=CABLE Output (VB-Audio Virtual Cable)'));
+  assert.ok(joined.includes('-map 0:v:0 -map 1:a:0'));
+  assert.ok(joined.includes('-c:a aac'));
+});
+
+test('uses the pulse monitor source for Linux desktop audio', () => {
+  const withSink = buildPushCommand({
+    capture: { kind: 'desktop' },
+    audio: { kind: 'desktop', sink: 'alsa_output.pci-0000_00_1f.3' },
+    ingestUrl: ingest,
+    platform: 'linux',
+  }).args.join(' ');
+  assert.ok(withSink.includes('-f pulse -i alsa_output.pci-0000_00_1f.3.monitor'));
+
+  const explicit = buildPushCommand({
+    capture: { kind: 'desktop' },
+    audio: { kind: 'device', device: 'my_monitor', format: 'alsa' },
+    ingestUrl: ingest,
+    platform: 'linux',
+  }).args.join(' ');
+  assert.ok(explicit.includes('-f alsa -i my_monitor'));
+});
+
+test('macOS pairs screen and audio in a single avfoundation input', () => {
+  const { args } = buildPushCommand({
+    capture: { kind: 'desktop' },
+    audio: { kind: 'avfoundation', device: '2' },
+    ingestUrl: ingest,
+    platform: 'darwin',
+  });
+  const joined = args.join(' ');
+  assert.ok(joined.includes('-f avfoundation -framerate 30 -i 1:2'));
+  assert.equal(joined.split('-f avfoundation').length - 1, 1, 'must not open avfoundation twice');
+  assert.ok(joined.includes('-map 0:v:0 -map 0:a:0'));
+});
+
+test('macOS can also take audio as a separate avfoundation input', () => {
+  const joined = buildPushCommand({
+    capture: { kind: 'desktop' },
+    audio: { kind: 'device', device: '0' },
+    ingestUrl: ingest,
+    platform: 'darwin',
+  }).args.join(' ');
+  assert.ok(joined.includes('-i 1:none'), 'screen input carries no audio in this mode');
+  assert.ok(joined.includes('-i none:0'), 'audio comes from a second avfoundation input');
+  assert.ok(joined.includes('-map 0:v:0 -map 1:a:0'));
+});
+
+test('rejects desktop audio on Windows with actionable guidance', () => {
+  assert.throws(
+    () => buildPushCommand({ capture: { kind: 'desktop' }, audio: { kind: 'desktop' }, ingestUrl: ingest, platform: 'win32' }),
+    /Stereo Mix|virtual cable/,
+  );
+});
+
+test('rejects a Windows device without a name', () => {
+  assert.throws(
+    () => buildPushCommand({ capture: { kind: 'desktop' }, audio: { kind: 'device' }, ingestUrl: ingest, platform: 'win32' }),
+    /--audio-device/,
+  );
+});
+
+test('the audio summary records the device but keeps no secrets', () => {
+  const { summary } = buildPushCommand({
+    capture: { kind: 'desktop' },
+    audio: { kind: 'device', device: 'CABLE Output' },
+    ingestUrl: ingest,
+    platform: 'win32',
+  });
+  assert.equal(summary.audio.device, 'CABLE Output');
+  assert.ok(!JSON.stringify(summary).includes(KEY));
+});

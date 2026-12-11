@@ -270,3 +270,93 @@ stream key 一旦出现在聊天、工单或截图中，就应视为已暴露：
 若确实希望用 Actions 编排，可注册 **self-hosted runner**（没有 6 小时限制、可用本机 GPU），
 但必须限制为仅 `workflow_dispatch` 触发——公开仓库的 self-hosted runner 若允许 fork PR 触发，
 等于让外部代码在自家机器上执行。
+
+## 11. 三平台音视频采集配置（含游戏声音）
+
+三平台都要支持，且都要有游戏声音。画面与音频的来源在不同平台上并不相同，下表是已实现的参数组合。
+
+先列出设备（每个平台都用同一个命令）：
+
+```bash
+node streaming/broadcast/src/cli.js --list-audio
+```
+
+- Windows：`ffmpeg -list_devices true -f dshow -i dummy`（只看 `(audio)` 项）
+- macOS：`ffmpeg -f avfoundation -list_devices true -i ""`（画面与音频索引在同一张表里）
+- Linux：`pactl list short sources`（系统输出的 **monitor** 源通常以 `.monitor` 结尾）
+
+### Windows
+
+游戏声音必须先"变成可录制的输入设备"，二选一：
+
+1. **启用"立体声混音"（Stereo Mix）**：声音面板 → 录制 → 右键显示已禁用设备 → 启用
+2. **安装虚拟声卡**（推荐，音质与稳定性更好）：VB-Audio Cable → 把游戏/系统输出设为 `CABLE Input`，录制 `CABLE Output`
+
+```powershell
+# 抓 Minecraft 窗口 + 虚拟声卡
+node streaming/broadcast/src/cli.js --supervise `
+  --capture window --title "Minecraft*" `
+  --audio device --audio-device "CABLE Output (VB-Audio Virtual Cable)" `
+  --fps 30 --bitrate 6000k --out broadcast.jsonl
+```
+
+要点：
+
+- `--audio desktop` 在 Windows **不可用**（ffmpeg 的 dshow 没有 loopback），必须给具体设备名，CLI 会明确报错提示
+- 设备采样率设为 48 kHz，关闭"音频增强"，否则会有杂音或音画不同步
+- 不要同时外放并把麦克风当输入（会产生回声/啸叫）
+
+### Linux（PulseAudio / PipeWire）
+
+```bash
+# 列出 monitor 源
+pactl list short sources | grep monitor
+
+# 方式一：自动使用 default sink 的 monitor
+node streaming/broadcast/src/cli.js --supervise --capture desktop --audio desktop --fps 30 --bitrate 6000k --out broadcast.jsonl
+
+# 方式二：指定 sink（名字来自 pactl list short sinks）
+node streaming/broadcast/src/cli.js --supervise --capture desktop \
+  --audio desktop --audio-sink alsa_output.pci-0000_00_1f.3.analog-stereo \
+  --fps 30 --bitrate 6000k --out broadcast.jsonl
+
+# 方式三：直接给一个 monitor 源名；ALSA 设备可用 --audio-format alsa
+node streaming/broadcast/src/cli.js --supervise --capture desktop \
+  --audio device --audio-device alsa_output.pci-0000_00_1f.3.analog-stereo.monitor \
+  --fps 30 --bitrate 6000k --out broadcast.jsonl
+```
+
+要点：
+
+- 无桌面环境（服务器 + Xvfb）时，音频来自 PulseAudio 的虚拟 sink；若完全没有音频子系统，用 `--audio none` 或先建一个 null sink：
+  `pactl load-module module-null-sink sink_name=orzmc`
+- 用 `--capture desktop` 时画面是整屏；窗口遮挡无法避免，直播机应专用
+
+### macOS
+
+macOS 能用**一个 avfoundation 输入**同时取画面与音频（CLI 已自动合并，避免两路时钟漂移）：
+
+```bash
+node streaming/broadcast/src/cli.js --list-audio          # 确认画面与音频索引
+node streaming/broadcast/src/cli.js --supervise --capture desktop \
+  --audio avfoundation --audio-device 1 \
+  --fps 30 --bitrate 6000k --out broadcast.jsonl
+# -i 1:1 表示屏幕索引 1 + 音频索引 1
+```
+
+- 需要系统声音时，安装 **BlackHole**（或 Soundflower）并把系统输出路由到它，再在 `--list-audio` 里找到它的索引
+- 若用两个独立输入（画面 `1:none` + 音频 `none:<index>`），CLI 会显式 `-map 0:v:0 -map 1:a:0`
+
+### 音画同步与编码
+
+- 音频统一 48 kHz、AAC 128 kbps、双声道；有音频时 CLI 会自动加 `-map 0:v:0 -map 1:a:0`
+- 关键帧间隔 2 秒（`-g 2×fps`），符合 YouTube 要求
+- 音画不同步时优先检查：设备采样率不一致、CPU 过载（看采样里的 `low-fps`/`drop_frames`）、虚拟声卡的缓冲设置
+
+### 平台能力小结
+
+| 平台 | 画面 | 系统声音 | 备注 |
+|---|---|---|---|
+| Windows | `gdigrab`（窗口/整屏） | `--audio device --audio-device "<dshow 名>"` | `--audio desktop` 不支持 |
+| Linux | `x11grab`（整屏） | `--audio desktop`（pulse monitor）或指定源 | 需要音频子系统或 null sink |
+| macOS | `avfoundation`（整屏） | `--audio avfoundation --audio-device <索引>`（同源）或 `--audio device` | 系统声音需 BlackHole 等 |
