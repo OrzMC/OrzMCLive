@@ -39,6 +39,26 @@ jobs:
           java-version: '25'
           cache: maven
 
+      - name: Configure a Maven Central mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.m2"
+          cat > "$HOME/.m2/settings.xml" <<'XML'
+          <settings>
+            <mirrors>
+              <!-- Runner egress IPs hit HTTP 429 on repo.maven.apache.org regularly. -->
+              <mirror>
+                <id>google-maven-central</id>
+                <name>Google Maven Central mirror</name>
+                <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+                <mirrorOf>central</mirrorOf>
+              </mirror>
+            </mirrors>
+          </settings>
+          XML
+          echo "mirror configured: $HOME/.m2/settings.xml"
+
       - name: Verify CameraOperator fixture checksum
         shell: bash
         run: |
@@ -49,10 +69,15 @@ jobs:
 
       - name: Compile and run ledger regression tests
         working-directory: plugin/camera-bridge
-        run: >-
-          mvn --batch-mode --no-transfer-progress clean verify
-          -Dmaven.wagon.http.retryHandler.count=5
-          -Daether.connector.http.retryHandler.count=5
+        shell: bash
+        run: |
+          set -euo pipefail
+          MVN_ARGS="--batch-mode --no-transfer-progress clean verify -Dmaven.wagon.http.retryHandler.count=5 -Daether.connector.http.retryHandler.count=5"
+          if ! mvn $MVN_ARGS; then
+            echo "::warning::first adapter build failed (likely Maven Central rate limit); retrying once"
+            sleep 30
+            mvn $MVN_ARGS
+          fi
 
       - name: Build the test-only permission fixture
         working-directory: plugin/permission-fixture
