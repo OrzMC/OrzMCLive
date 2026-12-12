@@ -691,25 +691,36 @@ HTTPS_PROXY probably points at the wrong port. Retry with:
 2. 采样里 `frames` / `outTimeMs` 是否递增；冻结时用 `-loglevel info` 运行 ffmpeg，看是否出现 `httpproxy`；
 3. 确认 `ORZMC_FFMPEG_KEEP_PROXY` 没有被意外设置。
 
-## 14. 经代理/TUN 的网络下，平台侧可能收不到推流（本机实测记录）
+## 14. 经代理/TUN 的网络：用 RTMP 1935 + 音轨（本机实测）
 
-2026-12-12 在一台国内网络 + Clash Verge（TUN + mixed-port 7897，出口 64.176.82.52）的
-Windows 11 上完成了一次完整尝试：
+2026-12-12 在国内网络 + Clash Verge（TUN + mixed-port 7897，出口 64.176.82.52）的 Windows 11 上
+排查出一条可用的本机路径。**两个条件缺一不可**：
 
-| 环节 | 结果 |
-|---|---|
-| `orzmc client -s` 自动进服 | ✅ 约 25 秒 |
-| Live API 建流 / 绑定 | ✅ `stream-created → broadcast-created → bound` |
-| ffmpeg 推流 | ✅ 110 秒、3.7 MB、208/209 采样 `ok`、无 `output-clock-stalled` |
-| 自动停止与收尾 | ✅ `stopping(max-runtime) → broadcast-stop(exited) → finished` |
-| **平台侧** | ❌ broadcast 始终 `ready`；`transition complete` 返回 `403 Invalid transition`；`health = noData` |
+| 条件 | 错误做法 | 正确做法 | 证据 |
+|---|---|---|---|
+| ingest 协议 | RTMPS 443（`a.rtmps.youtube.com`） | **RTMP 1935**（`a.rtmp.youtube.com`） | RTMPS：broadcast 停在 `ready`、`transition` 返回 `403 Invalid transition`、`health=noData`；RTMP：`live` → `complete ok` → `health=good` |
+| 音轨 | `-an`（纯视频） | **静音 AAC 音轨**（`anullsrc`） | 纯视频：同一条件仍 `noData`；补静音轨后 `health=good` |
 
-结论：**ffmpeg 侧"在推"不等于 YouTube 收到了数据**。同代码、同凭证在 GitHub Actions runner
-（AWS 出口）上返回 `health=good`，说明差异在网络路径：经代理/TUN 的 RTMPS 透明转发不完整，
-或该出口 IP 的 ingest 被平台限制。
+最终本机完整链路（Minecraft 客户端 → 窗口采集 → 静音音轨 → RTMP 1935）：
 
-因此：
+```
+preflight-ok (a.rtmp.youtube.com:1935)
+stream-created → broadcast-created → bound
+push-finished → broadcast-completed → health: good
+broadcast-stop(exited) → finished       采样 211 / ok 210
+```
 
-- 这类网络只适合做**画面/编码/回环**验证（推 `rtmp://127.0.0.1` 可 30 fps、0 丢帧）；
-- 真实开播请使用能直连的机器（runner、境外主机），或改用端口转发/更换出口节点（未验证）；
-- 判断标准永远是**平台侧 `healthStatus`**，不是本地 ffmpeg 的码率或字节数。
+用法：
+
+```powershell
+# host.env.ps1
+$env:BROADCAST_ARGS = '--live-api --supervise --capture window --title "Minecraft*" `
+  --fps 30 --bitrate 6000k --privacy unlisted --ingest-proto rtmp'
+```
+
+注意：
+
+- `--ingest-proto` 默认仍是 `rtmps`；只有在 RTMPS 路径不可用（代理/TUN/受限网络）时才改 `rtmp`。
+- RTMP 是明文传输，stream key 会经过本地网络与代理节点；仅在受控网络上使用。
+- 无采集设备的主机（服务器、CI）现在自动补静音音轨，不需要额外参数。
+- 判断成功永远看平台侧 `healthStatus`，不是本地 ffmpeg 的码率或字节数。
