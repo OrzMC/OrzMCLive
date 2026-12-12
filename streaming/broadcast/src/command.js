@@ -76,7 +76,8 @@ function captureArgs(capture, platform = process.platform, sharedAudio = null) {
       if (platform !== 'win32') {
         throw new Error('window capture is only supported on Windows (gdigrab); use desktop capture here');
       }
-      return ['-f', 'gdigrab', '-framerate', String(fps), '-i', `title=${capture.title}`];
+      // A larger thread queue keeps gdigrab feeding frames while the dshow audio device hiccups.
+      return ['-thread_queue_size', '1024', '-f', 'gdigrab', '-framerate', String(fps), '-i', `title=${capture.title}`];
     case 'lavfi':
       return ['-re', '-f', 'lavfi', '-i', capture.input ?? 'testsrc=size=1280x720:rate=30'];
     case 'file':
@@ -145,7 +146,8 @@ function deviceAudio(audio, platform) {
     if (!audio.device) {
       throw new Error('Windows audio needs --audio-device "<dshow device name>" (run --list-audio to list them)');
     }
-    return ['-f', 'dshow', '-i', 'audio=' + audio.device];
+    // 50ms dshow buffer: the Windows default makes ffmpeg block on a busy Stereo Mix/virtual cable.
+    return ['-f', 'dshow', '-audio_buffer_size', '50', '-i', 'audio=' + audio.device];
   }
   if (platform === 'darwin') {
     return ['-f', 'avfoundation', '-i', 'none:' + String(audio.device ?? '0')];

@@ -35,7 +35,7 @@ export function parseProgressBlock(block) {
  * Judgement for the local push. As with OBS, "ffmpeg is running" is not health: a capture that
  * produced no new frames or a stalled output clock is reported separately.
  */
-export function evaluateBroadcast(sample, previous = null, thresholds = DEFAULT_BROADCAST_THRESHOLDS) {
+export function evaluateBroadcast(sample, previous = null, thresholds = DEFAULT_BROADCAST_THRESHOLDS, options = {}) {
   const reasons = [];
   if (!sample) {
     return { status: 'not-pushing', reasons: ['no-sample'] };
@@ -58,7 +58,10 @@ export function evaluateBroadcast(sample, previous = null, thresholds = DEFAULT_
     }
   }
   if (sample.framesThisSample !== undefined && sample.framesThisSample <= 0) {
-    reasons.push('no-frames-captured');
+    // ffmpeg emits -progress at its own cadence, so two samples can read the same block. Only treat
+    // it as a fault when the previous sample was stale too (staleStreak >= 1).
+    // Callers that pass a streak get the debounce; callers that do not keep the strict verdict.
+    if (options.framesStaleStreak === undefined || options.framesStaleStreak >= 1) reasons.push('no-frames-captured');
   }
   if (sample.dropFrames !== null && sample.dropFrames !== undefined
       && previous?.dropFrames !== null && previous?.dropFrames !== undefined) {

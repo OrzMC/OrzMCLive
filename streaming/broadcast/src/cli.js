@@ -322,6 +322,7 @@ async function runPushSession({ options, ingestUrl, attempt, state }) {
   let buffer = '';
   let previous = null;
   let degradedStreak = 0;
+  let framesStaleStreak = 0;
   let stderrTail = '';
   let endedByRuntime = false;
   let endedByDegraded = false;
@@ -340,7 +341,7 @@ async function runPushSession({ options, ingestUrl, attempt, state }) {
       sampledAtMs: Date.now(),
       framesThisSample: previous === null || parsed.frame === null ? null : parsed.frame - previous.frame,
     };
-    const verdict = evaluateBroadcast(sample, previous, DEFAULT_BROADCAST_THRESHOLDS);
+    const verdict = evaluateBroadcast(sample, previous, DEFAULT_BROADCAST_THRESHOLDS, { framesStaleStreak });
     await emitSample(options, summary, sample, verdict);
     if (verdict.status === 'ok') {
       degradedStreak = 0;
@@ -351,6 +352,9 @@ async function runPushSession({ options, ingestUrl, attempt, state }) {
         child.kill('SIGTERM');
       }
     }
+    framesStaleStreak = sample.framesThisSample !== undefined && sample.framesThisSample <= 0
+      ? framesStaleStreak + 1
+      : 0;
     previous = { ...sample };
   };
 
