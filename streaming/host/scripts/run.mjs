@@ -75,6 +75,26 @@ function waitForCapturable(title, timeoutMs = 90_000) {
   });
 }
 
+/**
+ * Minecraft keeps a remembered window size and ignores options.txt overrideWidth, so a headless host
+ * ends up pushing 854x480. HOST_WINDOW_SIZE=1920x1080 resizes the client area before the push starts.
+ */
+function resizeWindow(title, size) {
+  if (!size || !title || process.platform !== 'win32') return null;
+  const match = /^(\d+)x(\d+)$/.exec(String(size).trim());
+  if (!match) return null;
+  const script = fileURLToPath(new URL('./resize-window.ps1', import.meta.url));
+  try {
+    const out = execFileSync('powershell', [
+      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script,
+      '-Title', title, '-Width', match[1], '-Height', match[2],
+    ], { encoding: 'utf8', timeout: 30_000 }).trim();
+    return out || null;
+  } catch (error) {
+    return `failed: ${String(error?.message ?? error).slice(0, 80)}`;
+  }
+}
+
 function detectWindowTitle() {
   if (process.platform !== 'win32') return null;
   try {
@@ -224,6 +244,9 @@ const runner = createHostRunner({
       }
     }
     const captureTitle = args[args.indexOf('--title') + 1] ?? null;
+    if (process.env.HOST_WINDOW_SIZE) {
+      log({ event: 'window-resize', requested: process.env.HOST_WINDOW_SIZE, result: resizeWindow(captureTitle, process.env.HOST_WINDOW_SIZE) });
+    }
     const capturable = await waitForCapturable(captureTitle);
     log({ event: 'capture-ready', title: captureTitle, ready: capturable });
     const handle = spawnTracked(process.execPath, [BROADCAST_CLI, ...args], 'broadcast');
