@@ -38,6 +38,7 @@ Options:
   --skip-preflight           Skip the TCP reachability check to the ingest host
   --stop-file <path>         Stop gracefully (complete the broadcast) when this file appears
   --ingest-proto <rtmps|rtmp> Ingest protocol: rtmps on 443 (default) or plain RTMP on 1935
+  --encoder <x264|nvenc>     Video encoder: CPU (default) or NVIDIA GPU
   --out <file>               Append JSONL samples and supervisor events
   --max-runtime <seconds>    Stop the session after N seconds (clean end, code 0)
   --degraded-restart <n>     Restart after N consecutive degraded samples (default 3)
@@ -75,7 +76,13 @@ function parseArgs(argv) {
       options.capture = { kind: rest.shift() };
     } else if (arg === '--title') options.capture.title = rest.shift();
     else if (arg === '--path') options.capture.path = rest.shift();
-    else if (arg === '--fps') options.video.fps = Number(rest.shift());
+    else if (arg === '--fps') {
+      // The capture side needs the same rate, otherwise gdigrab keeps grabbing 30fps and the encoder
+      // duplicates frames to reach --fps (which looks stuttery, not smoother).
+      const fps = Number(rest.shift());
+      options.video.fps = fps;
+      options.capture.fps = fps;
+    }
     else if (arg === '--bitrate') options.video.bitrate = rest.shift();
     else if (arg === '--audio') options.audioKind = rest.shift();
     else if (arg === '--audio-device') options.audioDevice = rest.shift();
@@ -91,6 +98,7 @@ function parseArgs(argv) {
     else if (arg === '--skip-preflight') options.skipPreflight = true;
     else if (arg === '--stop-file') options.stopFile = rest.shift();
     else if (arg === '--ingest-proto') options.ingestProto = rest.shift();
+    else if (arg === '--encoder') options.video.encoder = rest.shift();
     else if (arg === '--out') options.out = rest.shift();
     else if (arg === '--max-runtime') options.maxRuntimeSeconds = Number(rest.shift());
     else if (arg === '--degraded-restart') options.degradedRestart = Number(rest.shift());

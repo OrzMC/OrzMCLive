@@ -43,25 +43,51 @@ export function buildPushCommand({
   // --preset are still available for hosts that cannot afford the extra CPU.
   const bitrate = video.bitrate ?? '6000k';
   const gop = String(Math.max(1, Math.round(fps * keyframeSeconds)));
-  args.push(
-    '-c:v', 'libx264',
-    '-preset', video.preset ?? 'faster',
-    '-profile:v', 'high',
-    '-level', '4.1',
-    '-pix_fmt', 'yuv420p',
-    '-g', gop,
-    '-keyint_min', gop,
-    '-sc_threshold', '0',
-    '-b:v', bitrate,
-    // CBR with a 2x buffer keeps the encoder from starving during busy scenes.
-    '-minrate', video.minrate ?? bitrate,
-    '-maxrate', video.maxrate ?? bitrate,
-    '-bufsize', video.bufsize ?? deriveBufsize(bitrate),
-    '-x264-params', 'nal-hrd=cbr:force-cfr=1',
-    '-bf', '3',
-    '-r', String(fps),
-  );
-  if (video.tune) args.push('-tune', video.tune);
+  const encoder = video.encoder === 'nvenc' ? 'h264_nvenc' : 'libx264';
+  if (encoder === 'h264_nvenc') {
+    // GPU encoding for hosts where x264 cannot keep up with 1080p60: the picture no longer stutters
+    // because the CPU is busy, and at 9 Mbps Turing NVENC is close to x264 veryfast quality.
+    args.push(
+      '-c:v', 'h264_nvenc',
+      '-preset', video.preset ?? 'p5',
+      '-tune', video.tune ?? 'hq',
+      '-rc', 'cbr',
+      '-profile:v', 'high',
+      '-level', '4.1',
+      '-pix_fmt', 'yuv420p',
+      '-g', gop,
+      '-keyint_min', gop,
+      '-sc_threshold', '0',
+      '-b:v', bitrate,
+      '-maxrate', video.maxrate ?? bitrate,
+      '-bufsize', video.bufsize ?? deriveBufsize(bitrate),
+      '-bf', '3',
+      '-spatial-aq', '1',
+      '-temporal-aq', '1',
+      '-rc-lookahead', '20',
+      '-r', String(fps),
+    );
+  } else {
+    args.push(
+      '-c:v', 'libx264',
+      '-preset', video.preset ?? 'faster',
+      '-profile:v', 'high',
+      '-level', '4.1',
+      '-pix_fmt', 'yuv420p',
+      '-g', gop,
+      '-keyint_min', gop,
+      '-sc_threshold', '0',
+      '-b:v', bitrate,
+      // CBR with a 2x buffer keeps the encoder from starving during busy scenes.
+      '-minrate', video.minrate ?? bitrate,
+      '-maxrate', video.maxrate ?? bitrate,
+      '-bufsize', video.bufsize ?? deriveBufsize(bitrate),
+      '-x264-params', 'nal-hrd=cbr:force-cfr=1',
+      '-bf', '3',
+      '-r', String(fps),
+    );
+    if (video.tune) args.push('-tune', video.tune);
+  }
   // H.264 needs even dimensions; gdigrab can report an odd window size.
   args.push('-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2');
   args.push('-c:a', 'aac', '-b:a', audio?.bitrate ?? '192k', '-ar', '48000', '-ac', '2');
@@ -77,7 +103,8 @@ export function buildPushCommand({
         fps,
         bitrate,
         keyframeSeconds,
-        preset: video.preset ?? 'faster',
+        encoder: encoder === 'h264_nvenc' ? 'nvenc' : 'x264',
+        preset: video.preset ?? (encoder === 'h264_nvenc' ? 'p5' : 'faster'),
         profile: 'high',
         rateControl: 'cbr',
         tune: video.tune ?? null,
