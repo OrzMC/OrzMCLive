@@ -1,6 +1,6 @@
 # 直播机验收清单（任何平台 / 任何部署方）
 
-更新日期：2026-12-11  
+更新日期：2026-12-12  
 适用：Windows / Linux / macOS 的受控机器。每个步骤都给出**命令、期望输出、失败判据、要保存的证据**。  
 关联：[BYO OAuth 配置](byo-oauth-setup.md)、[无人值守运行手册](unattended-broadcast-runbook.md)
 
@@ -223,3 +223,44 @@ node scripts/summarize-jsonl.mjs /tmp/broadcast.jsonl
 
 `Minecraft 窗口 → gdigrab → H.264 → RTMP` 在真实客户端上成立（两条路径均 0 丢帧、约 30 fps）。
 剩余未验证项：真实 YouTube 平台（需要 `YOUTUBE_*` 凭证）与自动登录在目标机器上的可用性。
+
+---
+
+## 附录 B：2026-12-12 YouTube 真实开播与故障恢复实测
+
+环境：Windows 11（已登录桌面会话）、Minecraft 26.3 + `orzmc 2.19.0`、ffmpeg 8.1.1、
+国内网络经 Clash Verge（TUN + mixed-port 7897）。凭证为本机 BYO OAuth（未入库）。
+
+### B1. 平台侧真正开播的两个必要条件
+
+| 条件 | 错误做法 | 正确做法 | 证据 |
+|---|---|---|---|
+| ingest 协议 | RTMPS 443 | **RTMP 1935** | RTMPS：broadcast 停在 `ready`、`403 Invalid transition`、`health=noData`；RTMP：`live` → `complete ok` → `health=good` |
+| 音轨 | `-an` | **静音 AAC 音轨** | 纯视频即使走 RTMP 仍 `noData`；补静音轨后 `good` |
+
+无采集设备的主机现在由 `buildPushCommand` 自动补 `anullsrc`，无需额外参数。
+
+### B2. 两种模式都通过
+
+| 模式 | 命令要点 | 实测 |
+|---|---|---|
+| Live API | `--live-api --ingest-proto rtmp` | `stream-created → bound → broadcast-completed → health=good`，211 采样 / 210 ok |
+| 固定直播码 | `BROADCAST_INGEST_URL=rtmp://a.rtmp.youtube.com/live2/<key>`（不加 `--live-api`） | 44 s、83 采样 / 82 ok、平台侧 `live`、`health=good`、`complete ok` |
+
+### B3. 故障恢复（无人值守的核心）
+
+| 注入 | 结果 |
+|---|---|
+| 杀掉 ffmpeg | `session-exit(code=4294967295)` → `restart-scheduled(delay≈1s)` → `session-start attempt=2` → 采样继续增长 → `health=good` |
+| 杀掉 Minecraft 客户端 | `game-monitor-ended(exited)` → 重启客户端（`spawned client-launcher`）→ 重建 broadcast（`stream-created → bound`）→ `health=good` |
+| 到达 `HOST_MAX_RUNTIME_MS` | `stopping(max-runtime)` → `broadcast-stop(exited)` → `broadcast-completed` → `health=good` → 客户端与进程全部退出 |
+
+`summarize-jsonl` 能正确统计：`重启次数 1`、`平台健康 good`、ok 97.65%。
+
+### B4. 仍未验证
+
+| 项 | 原因 | 下一步 |
+|---|---|---|
+| 真实游戏声音 | 本机 dshow 无立体声混音/回环设备（仅麦克风与 UUYC 虚拟设备麦克风端点） | 启用「立体声混音」或装 VB-Cable（见 §2） |
+| L4 72h 长稳 | 需要连续机器与时间窗口 | 按 §5 自定时长运行 |
+| Linux / macOS 真机 | 只在 CI 与文档层面覆盖 | 在目标机器按 §1B/§1C 执行 |
