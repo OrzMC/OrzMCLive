@@ -134,3 +134,22 @@ Live API 开播 → 杀 ffmpeg 观察重连 → 杀客户端观察「重启客�
 - **两层监督**：客户端层（本目录）与推流层（`streaming/broadcast/supervisor.js`）分离，
   推流崩溃不需要重启客户端，客户端崩溃必须重启推流。
 - **不做进程探活**：不轮询窗口/进程，靠"子进程退出 + 推流采样失败"驱动，避免平台差异与误判。
+
+## 7. 已知上游限制：`orzmc` 暂不支持直接联机
+
+当前 `orzmc client` 没有 `--server/-s` 选项，客户端启动后停在主菜单，需要人工点击
+「多人游戏 → 服务器 → 加入」。这使完全无人值守还差一步。
+
+已向上游提交需求：[OrzMC/OrzMC#337](https://github.com/OrzMC/OrzMC/issues/337)
+（`client: 支持 --server/-s 启动后直接联机`）。可行性与建议实现已在该 issue 中给出：
+
+- `build_launch_command(extra_game=...)` 已支持追加游戏参数，改动面很小
+- 26.3 的 `Main.class` 确认存在 `quickPlayMultiplayer` / `quickPlayPath`（1.20+ 官方启动器路径）
+- 新版没有独立 `--port`，端口需写成 `host:port`
+- 离线服务器可能仍需要 `/login`，与该选项无关
+
+在上游支持前，进入服务器的可行方式：
+
+1. 人工点击（当前方式）
+2. 客户端启动后在 GUI 上做 UI 自动化（不稳定；本次实测中键盘注入在受限环境被拦截）
+3. 服务器侧为该账号配置免登录 / 自动登录（AuthMe 等），需要服务器管理员决定
