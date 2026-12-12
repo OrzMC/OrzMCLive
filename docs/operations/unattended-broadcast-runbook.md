@@ -665,3 +665,24 @@ HTTPS_PROXY probably points at the wrong port. Retry with:
 
 `check-youtube-auth.mjs` 在检测到 `HTTPS_PROXY` 时会改用 `curl` 发起请求（Node 的 fetch 不读代理），
 因此自检也只需要设置环境变量即可。
+
+## 13. 推流卡住但进程不退出（网络被阻断）
+
+症状：`stream-created / bound` 都成功，但采样里 `frames`、`outTimeMs`、`totalSizeBytes` **完全冻结**，
+`fps` 逐渐下降，最终连续 `degraded`（`output-clock-stalled` + `no-frames-captured`）触发重启。
+
+原因：API 调用走代理（正常），但 **ffmpeg 的 RTMPS 不使用系统/浏览器代理**，直连被阻断后阻塞在写 socket。
+
+现在 `--live-api` 会先做 TCP 预检，直接给出结论：
+
+```
+推流前预检失败: a.rtmps.youtube.com:443 (ECONNREFUSED)
+无法直连 a.rtmps.youtube.com：ffmpeg 不会使用系统/浏览器代理，RTMPS 也不支持 HTTP 代理。
+可选方案：
+  1) 让代理软件启用 TUN / 透明代理（ffmpeg 流量同样走代理）；
+  2) 本地端口转发到平台入口后推 127.0.0.1；
+  3) 在没有该限制的机器上运行（CI runner 已验证可用）；
+  4) 确认防火墙/出网策略允许 443 出站。
+```
+
+`--skip-preflight` 可跳过检查（已确认网络可用时）。

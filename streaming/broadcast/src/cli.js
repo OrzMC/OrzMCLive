@@ -6,6 +6,7 @@ import { DEFAULT_BROADCAST_THRESHOLDS, evaluateBroadcast, parseProgressBlock } f
 import { DEFAULT_BACKOFF, supervise } from './supervisor.js';
 import { createYouTubeLiveApi } from './youtube-live.js';
 import { runLiveSession } from './live-session.js';
+import { checkTcpReachable, hintForBlockedIngest } from './preflight.js';
 import { looksUnredacted, redactSecrets, redactUrl } from '../../shared/url.js';
 
 const USAGE = `Usage: node src/cli.js [--dry-run|--execute|--supervise] [options]
@@ -32,6 +33,7 @@ Options:
   --live-frame-rate <fps>    30fps (default) | 60fps
   --live-title <title>       Broadcast/stream title (default: derived)
   --delete-after             Delete the stream and broadcast when the run ends
+  --skip-preflight           Skip the TCP reachability check to the ingest host
   --out <file>               Append JSONL samples and supervisor events
   --max-runtime <seconds>    Stop the session after N seconds (clean end, code 0)
   --degraded-restart <n>     Restart after N consecutive degraded samples (default 3)
@@ -82,6 +84,7 @@ function parseArgs(argv) {
     else if (arg === '--live-frame-rate') options.liveFrameRate = rest.shift();
     else if (arg === '--live-title') options.liveTitle = rest.shift();
     else if (arg === '--delete-after') options.deleteAfter = true;
+    else if (arg === '--skip-preflight') options.skipPreflight = true;
     else if (arg === '--out') options.out = rest.shift();
     else if (arg === '--max-runtime') options.maxRuntimeSeconds = Number(rest.shift());
     else if (arg === '--degraded-restart') options.degradedRestart = Number(rest.shift());
@@ -159,7 +162,30 @@ function liveTitle(options) {
   return `OrzMC ${kind} ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`;
 }
 
+const YOUTUBE_INGEST_HOST = 'a.rtmps.youtube.com';
+
 async function runLiveMode(options) {
+  if (!options.skipPreflight) {
+    const target = `rtmps://${YOUTUBE_INGEST_HOST}:443`;
+    let host = YOUTUBE_INGEST_HOST;
+    let port = 443;
+    try {
+      const parsed = new URL(target);
+      host = parsed.hostname;
+      port = Number(parsed.port || 443);
+    } catch {
+      // fall back to the defaults above
+    }
+    const reachable = await checkTcpReachable({ host, port });
+    if (!reachable.ok) {
+      console.error(`推流前预检失败: ${host}:${port} (${reachable.error})`);
+      console.error(hintForBlockedIngest(host));
+      process.exitCode = 2;
+      return;
+    }
+    console.log(JSON.stringify({ type: 'live-event', event: 'preflight-ok', host, port }));
+  }
+
   const credentials = {
     clientId: process.env.YOUTUBE_CLIENT_ID,
     clientSecret: process.env.YOUTUBE_CLIENT_SECRET,
