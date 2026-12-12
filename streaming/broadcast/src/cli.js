@@ -235,7 +235,7 @@ async function runLiveMode(options) {
       runSession: ({ attempt }) => runPushSession({ options, ingestUrl, attempt, state }),
       backoff: DEFAULT_BACKOFF,
       maxRestarts: options.maxRestarts,
-      onEvent: (event) => emitEvent(options, event),
+      onEvent: (event) => emitSupervisorEvent(options, event),
       isStopped: () => state.stopped,
     })
     : runPushSession({ options, ingestUrl, attempt: 1, state }));
@@ -259,6 +259,14 @@ async function runLiveMode(options) {
   } finally {
     if (stopWatcher) clearInterval(stopWatcher);
   }
+}
+
+function emitSupervisorEvent(options, event) {
+  // Keep supervisor records distinguishable from live-session records: the JSONL report counts
+  // restarts by type=supervisor-event, so reusing type=live-event here hid every restart.
+  const record = { type: 'supervisor-event', at: new Date().toISOString(), ...event };
+  console.log(JSON.stringify(record));
+  void writeLine(options.out, record);
 }
 
 function emitEvent(options, event) {
