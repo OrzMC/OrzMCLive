@@ -690,3 +690,26 @@ HTTPS_PROXY probably points at the wrong port. Retry with:
 1. `--live-api` 的 TCP 预检是否通过（`preflight-ok`）；
 2. 采样里 `frames` / `outTimeMs` 是否递增；冻结时用 `-loglevel info` 运行 ffmpeg，看是否出现 `httpproxy`；
 3. 确认 `ORZMC_FFMPEG_KEEP_PROXY` 没有被意外设置。
+
+## 14. 经代理/TUN 的网络下，平台侧可能收不到推流（本机实测记录）
+
+2026-12-12 在一台国内网络 + Clash Verge（TUN + mixed-port 7897，出口 64.176.82.52）的
+Windows 11 上完成了一次完整尝试：
+
+| 环节 | 结果 |
+|---|---|
+| `orzmc client -s` 自动进服 | ✅ 约 25 秒 |
+| Live API 建流 / 绑定 | ✅ `stream-created → broadcast-created → bound` |
+| ffmpeg 推流 | ✅ 110 秒、3.7 MB、208/209 采样 `ok`、无 `output-clock-stalled` |
+| 自动停止与收尾 | ✅ `stopping(max-runtime) → broadcast-stop(exited) → finished` |
+| **平台侧** | ❌ broadcast 始终 `ready`；`transition complete` 返回 `403 Invalid transition`；`health = noData` |
+
+结论：**ffmpeg 侧"在推"不等于 YouTube 收到了数据**。同代码、同凭证在 GitHub Actions runner
+（AWS 出口）上返回 `health=good`，说明差异在网络路径：经代理/TUN 的 RTMPS 透明转发不完整，
+或该出口 IP 的 ingest 被平台限制。
+
+因此：
+
+- 这类网络只适合做**画面/编码/回环**验证（推 `rtmp://127.0.0.1` 可 30 fps、0 丢帧）；
+- 真实开播请使用能直连的机器（runner、境外主机），或改用端口转发/更换出口节点（未验证）；
+- 判断标准永远是**平台侧 `healthStatus`**，不是本地 ffmpeg 的码率或字节数。
