@@ -57,7 +57,7 @@ export function createHostRunner({
           }
           if (isStopped()) break;
 
-          broadcast = startBroadcast();
+          broadcast = await startBroadcast();
           onEvent({ event: 'broadcast-started', at: now() });
 
           const winner = await Promise.race([

@@ -49,6 +49,32 @@ function log(event) {
  * Detects the Minecraft window title on Windows. The title changes after joining a server, so
  * re-detecting on every broadcast start keeps the capture target correct across restarts.
  */
+/**
+ * gdigrab fails with "Error opening input file title=..." until the game window actually exists and
+ * is renderable, and the supervisor burns through its restart budget while the client is still
+ * starting. Probe with a single-frame capture before handing the title to the broadcast.
+ */
+function waitForCapturable(title, timeoutMs = 90_000) {
+  if (!title || process.platform !== 'win32') return Promise.resolve(true);
+  const deadline = Date.now() + timeoutMs;
+  return new Promise((resolvePromise) => {
+    const attempt = () => {
+      try {
+        execFileSync('ffmpeg', [
+          '-hide_banner', '-loglevel', 'error',
+          '-f', 'gdigrab', '-i', `title=${title}`,
+          '-frames:v', '1', '-f', 'null', '-',
+        ], { timeout: 20_000, stdio: 'ignore' });
+        resolvePromise(true);
+        return;
+      } catch { /* not capturable yet */ }
+      if (Date.now() > deadline) { resolvePromise(false); return; }
+      setTimeout(attempt, 3_000);
+    };
+    attempt();
+  });
+}
+
 function detectWindowTitle() {
   if (process.platform !== 'win32') return null;
   try {
@@ -183,7 +209,7 @@ const runner = createHostRunner({
       },
     };
   },
-  startBroadcast: () => {
+  startBroadcast: async () => {
     let args = broadcastArgs;
     const stopFile = join(tmpdir(), `orzmc-broadcast-stop-${process.pid}`);
     try { if (existsSync(stopFile)) unlinkSync(stopFile); } catch { /* ignore */ }
@@ -197,6 +223,9 @@ const runner = createHostRunner({
         log({ event: 'capture-title', source: 'configured', title: broadcastArgs[broadcastArgs.indexOf('--title') + 1] ?? null });
       }
     }
+    const captureTitle = args[args.indexOf('--title') + 1] ?? null;
+    const capturable = await waitForCapturable(captureTitle);
+    log({ event: 'capture-ready', title: captureTitle, ready: capturable });
     const handle = spawnTracked(process.execPath, [BROADCAST_CLI, ...args], 'broadcast');
     return {
       exited: handle.exited,
