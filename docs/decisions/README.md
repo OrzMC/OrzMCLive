@@ -21,6 +21,8 @@
 - [ADR-0007：Java 客户端内嵌推流 mod 调研](0007-client-side-streaming-mod-survey.md) — ACCEPTED，结论：无成熟免费现成 mod，保持 ffmpeg 路线（附可复核的 API 调研数据）。
 - [ADR-0008：直播运行载体选择](0008-broadcast-host-options.md) — PROPOSED，结论：托管 runner 仅用于验证（已验证），生产建议受控机器；self-hosted 需限制触发方式。
 - [ADR-0009：多部署凭证策略与直播机载体边界](0009-credentials-and-host-boundaries.md) — ACCEPTED；受控机器 + BYO 凭证，配置指南见 `docs/operations/byo-oauth-setup.md`。
+- [ADR-0010：L4 72 小时长稳的执行形态与分片规则](0010-l4-longrun-segmentation.md) — PROPOSED，推荐「单次长开播 + 故障后续跑」与跨运行状态文件，解决 GitHub Actions 6h 上限与 YouTube 每日直播次数限制。
+- [ADR-0011：无人值守的服务器登录（`/login`）](0011-unattended-login.md) — PROPOSED，推荐日志触发 + 键盘注入，人工模式为显式回退；密码只从环境变量读、不落日志。
 
 ## ADR 模板
 创建 `NNNN-short-title.md`：
