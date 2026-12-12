@@ -254,9 +254,18 @@ const runner = createHostRunner({
         log({ event: 'capture-title', source: 'configured', title: broadcastArgs[broadcastArgs.indexOf('--title') + 1] ?? null });
       }
     }
-    const captureTitle = args[args.indexOf('--title') + 1] ?? null;
+    let captureTitle = args[args.indexOf('--title') + 1] ?? null;
     if (process.env.HOST_WINDOW_SIZE) {
       log({ event: 'window-resize', requested: process.env.HOST_WINDOW_SIZE, result: resizeWindow(captureTitle, process.env.HOST_WINDOW_SIZE) });
+      // Resizing makes the client rebuild its window; the old title (or handle) becomes invalid and
+      // gdigrab fails with 'Error opening input file title=...'. Re-detect after it settles.
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, 3_000));
+      const afterResize = detectWindowTitle();
+      if (afterResize && afterResize !== captureTitle) {
+        captureTitle = afterResize;
+        args = replaceTitleArg(args, afterResize);
+        log({ event: 'capture-title', source: 'after-resize', title: afterResize });
+      }
     }
     const capturable = await waitForCapturable(captureTitle);
     log({ event: 'capture-ready', title: captureTitle, ready: capturable });
