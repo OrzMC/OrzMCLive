@@ -37,21 +37,34 @@ export function buildPushCommand({
   }
   args.push('-map', '0:v:0', '-map', silentAudio ? '1:a:0' : (sharedAvf ? '0:a:0' : '1:a:0'));
 
-  // ---- encoding: YouTube wants H.264 + AAC, keyframe interval <= 4s ----
+  // ---- encoding: YouTube Live encoder settings (H.264 High, 2s keyframe, CBR) ----
+  // zerolatency was dropping B-frames and lookahead, which is exactly what makes a live picture look
+  // soft and blocky at the same bitrate. Defaults now follow the platform guidance; --tune and
+  // --preset are still available for hosts that cannot afford the extra CPU.
+  const bitrate = video.bitrate ?? '6000k';
+  const gop = String(Math.max(1, Math.round(fps * keyframeSeconds)));
   args.push(
     '-c:v', 'libx264',
-    '-preset', video.preset ?? 'veryfast',
-    '-tune', 'zerolatency',
+    '-preset', video.preset ?? 'faster',
+    '-profile:v', 'high',
+    '-level', '4.1',
     '-pix_fmt', 'yuv420p',
-    '-g', String(Math.max(1, Math.round(fps * keyframeSeconds))),
-    '-keyint_min', String(Math.max(1, Math.round(fps * keyframeSeconds))),
+    '-g', gop,
+    '-keyint_min', gop,
     '-sc_threshold', '0',
-    '-b:v', video.bitrate ?? '4000k',
-    '-maxrate', video.maxrate ?? video.bitrate ?? '4000k',
-    '-bufsize', video.bufsize ?? '8000k',
+    '-b:v', bitrate,
+    // CBR with a 2x buffer keeps the encoder from starving during busy scenes.
+    '-minrate', video.minrate ?? bitrate,
+    '-maxrate', video.maxrate ?? bitrate,
+    '-bufsize', video.bufsize ?? deriveBufsize(bitrate),
+    '-x264-params', 'nal-hrd=cbr:force-cfr=1',
+    '-bf', '3',
     '-r', String(fps),
   );
-  args.push('-c:a', 'aac', '-b:a', audio?.bitrate ?? '128k', '-ar', '48000', '-ac', '2');
+  if (video.tune) args.push('-tune', video.tune);
+  // H.264 needs even dimensions; gdigrab can report an odd window size.
+  args.push('-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2');
+  args.push('-c:a', 'aac', '-b:a', audio?.bitrate ?? '192k', '-ar', '48000', '-ac', '2');
 
   // ---- output ----
   args.push('-f', 'flv', '-flvflags', 'no_duration_filesize', ingestUrl);
@@ -60,11 +73,26 @@ export function buildPushCommand({
     args,
     summary: {
       capture: describeCapture(capture),
-      video: { fps, bitrate: video.bitrate ?? '4000k', keyframeSeconds },
-      audio: audio ? { kind: audio.kind, device: audio.device ?? null, bitrate: audio.bitrate ?? '128k' } : { kind: 'silent' },
+      video: {
+        fps,
+        bitrate,
+        keyframeSeconds,
+        preset: video.preset ?? 'faster',
+        profile: 'high',
+        rateControl: 'cbr',
+        tune: video.tune ?? null,
+      },
+      audio: audio ? { kind: audio.kind, device: audio.device ?? null, bitrate: audio.bitrate ?? '192k' } : { kind: 'silent' },
       ingest: redactUrl(ingestUrl),
     },
   };
+}
+
+function deriveBufsize(bitrate) {
+  const match = /^(\d+)([kKmM]?)$/.exec(String(bitrate));
+  if (!match) return '12000k';
+  const value = Number(match[1]) * (match[2].toLowerCase() === 'm' ? 1000 : 1);
+  return `${value * 2}k`;
 }
 
 function captureArgs(capture, platform = process.platform, sharedAudio = null) {
