@@ -299,5 +299,12 @@ const runner = createHostRunner({
 
 const result = await runner.run();
 log({ event: 'finished', result });
+if (!broadcastArgs.includes('--live-api')) {
+  // The fixed-key path never transitions the broadcast, so the channel keeps showing it as live.
+  const message = '固定直播码模式不会自动结束直播：请到 YouTube Studio 手动停止本次直播。';
+  log({ event: 'manual-stop-required', message });
+  console.error(message);
+}
+
 // Leave nothing behind: a lingering timer or pipe keeps the process alive after the summary.
 process.exit(result.state === 'stopped' ? 0 : 1);
