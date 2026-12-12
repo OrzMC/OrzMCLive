@@ -146,6 +146,19 @@ orzmc client -v 26.3 -u <camera-account> -s <server> --connect-mode legacy   # �
 
 实测（Windows 11 / 26.3 / 2.19.0）：启动后约 25 秒自动进入服务器，无需任何点击。
 
+### 窗口标题会自动跟随
+
+进服前后窗口标题不同（`Minecraft 26.3` → `Minecraft 26.3 - Multiplayer (3rd-party Server)`），
+而 gdigrab 的 `title=` 是精确匹配。因此 Windows 下 `run.mjs` 会在**每次启动推流前**重新探测
+当前 Minecraft 窗口标题，并用它替换 `BROADCAST_ARGS` 里的 `--title` 回退值：
+
+```json
+{"type":"host-event","event":"capture-title","source":"detected","title":"Minecraft 26.3 - Multiplayer (3rd-party Server)"}
+```
+
+其他平台（Linux/macOS）或探测失败时，使用 `BROADCAST_ARGS` 里配置的 `--title`。
+仍不放心时可以直接用 `--capture desktop`（整屏捕获，不依赖标题）。
+
 注意：`-s` 只解决「进服」。若服务器要求 `/login`（AuthMe 等），仍需：
 
 - 服务器侧给该账号配置自动登录/免登录（本次不采用），或

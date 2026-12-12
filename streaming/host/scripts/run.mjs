@@ -18,12 +18,13 @@
  * The client is started with an argv array (never a shell string), so a config value cannot turn
  * into a shell injection.
  */
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { appendFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { createHostRunner } from '../src/client-runner.js';
 import { splitArgs } from '../src/args.js';
+import { hasTitleArg, replaceTitleArg } from '../src/window-title.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BROADCAST_CLI = resolve(HERE, '../../broadcast/src/cli.js');
@@ -38,6 +39,24 @@ function log(event) {
   const record = { at: new Date().toISOString(), type: 'host-event', ...event };
   console.log(JSON.stringify(record));
   if (OUT) void appendFile(OUT, JSON.stringify(record) + '\n', 'utf8');
+}
+
+/**
+ * Detects the Minecraft window title on Windows. The title changes after joining a server, so
+ * re-detecting on every broadcast start keeps the capture target correct across restarts.
+ */
+function detectWindowTitle() {
+  if (process.platform !== 'win32') return null;
+  try {
+    const title = execFileSync('powershell', [
+      '-NoProfile',
+      '-Command',
+      "(Get-Process java -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like 'Minecraft*' } | Select-Object -First 1 -ExpandProperty MainWindowTitle)",
+    ], { encoding: 'utf8', timeout: 15_000 }).trim();
+    return title || null;
+  } catch {
+    return null;
+  }
 }
 
 function spawnTracked(command, args, label) {
@@ -80,7 +99,7 @@ process.on('SIGTERM', stop);
 const clientArgs = splitArgs(CLIENT_ARGS_RAW);
 const broadcastArgs = splitArgs(BROADCAST_ARGS_RAW);
 
-if (clientArgs.some((arg) => arg.includes('<camera-account>'))) {
+if (clientArgs.some((arg) => /<[a-z-]+>/.test(arg))) {
   console.error('Set ORZMC_CLIENT_ARGS to your own client command, for example:');
   console.error('  ORZMC_CLIENT_ARGS="client -v 26.3 -u <your-camera-account>"');
   console.error('(Offline mode: the username is the account identity. Do not reuse a player account.)');
@@ -91,7 +110,19 @@ log({ event: 'config', clientBin: CLIENT_BIN, clientArgs, broadcastArgs });
 
 const runner = createHostRunner({
   startClient: () => spawnTracked(CLIENT_BIN, clientArgs, 'client'),
-  startBroadcast: () => spawnTracked(process.execPath, [BROADCAST_CLI, ...broadcastArgs], 'broadcast'),
+  startBroadcast: () => {
+    let args = broadcastArgs;
+    if (hasTitleArg(broadcastArgs)) {
+      const detected = detectWindowTitle();
+      if (detected) {
+        args = replaceTitleArg(broadcastArgs, detected);
+        log({ event: 'capture-title', source: 'detected', title: detected });
+      } else {
+        log({ event: 'capture-title', source: 'configured', title: broadcastArgs[broadcastArgs.indexOf('--title') + 1] ?? null });
+      }
+    }
+    return spawnTracked(process.execPath, [BROADCAST_CLI, ...args], 'broadcast');
+  },
   isStopped: () => stopped,
   onEvent: (event) => log(event),
   options: {
