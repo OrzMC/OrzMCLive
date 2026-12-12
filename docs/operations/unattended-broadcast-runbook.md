@@ -724,3 +724,16 @@ $env:BROADCAST_ARGS = '--live-api --supervise --capture window --title "Minecraf
 - RTMP 是明文传输，stream key 会经过本地网络与代理节点；仅在受控网络上使用。
 - 无采集设备的主机（服务器、CI）现在自动补静音音轨，不需要额外参数。
 - 判断成功永远看平台侧 `healthStatus`，不是本地 ffmpeg 的码率或字节数。
+
+### 14.1 两种模式都已实测通过
+
+| 模式 | 触发方式 | 实测结果 |
+|---|---|---|
+| Live API | `--live-api`：建 stream → 建 broadcast → bind → 自动开播 → complete → health → 清理 | `broadcast-completed` + `health=good` |
+| 固定直播码 | 环境变量 `BROADCAST_INGEST_URL=rtmp://a.rtmp.youtube.com/live2/<key>`，CLI 只推流，不建/不绑定/不 complete | 推 44 秒、`health=good`、平台侧 `live` |
+
+固定直播码模式的关键差异：直播对象由 YouTube 频道里已有的那个负责，CLI 不参与生命周期，
+因此不会产生 `ready` 残留，也不需要 OAuth（只要 key）。代价是不会自动 `complete`，
+需要在推流进程结束前由平台自动停止（Studio 里开启自动停止）或手工结束。
+
+无论哪种模式，两个前提不变：**RTMP 1935** 和 **必须有音轨**。
