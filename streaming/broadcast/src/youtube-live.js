@@ -42,6 +42,7 @@ export function createYouTubeLiveApi({
       grant_type: 'refresh_token',
     });
     const response = await fetchImpl(OAUTH_TOKEN_URL, {
+      signal: AbortSignal.timeout(20_000),
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
@@ -63,6 +64,7 @@ export function createYouTubeLiveApi({
     const token = await accessToken();
     const response = await fetchImpl(url, {
       method,
+      signal: AbortSignal.timeout(20_000),
       headers: {
         authorization: `Bearer ${token}`,
         ...(body ? { 'content-type': 'application/json' } : {}),
