@@ -191,7 +191,7 @@ const runner = createHostRunner({
     if (hasTitleArg(broadcastArgs)) {
       const detected = detectWindowTitle();
       if (detected) {
-        args = replaceTitleArg(broadcastArgs, detected);
+        args = replaceTitleArg(args, detected);
         log({ event: 'capture-title', source: 'detected', title: detected });
       } else {
         log({ event: 'capture-title', source: 'configured', title: broadcastArgs[broadcastArgs.indexOf('--title') + 1] ?? null });
@@ -205,7 +205,7 @@ const runner = createHostRunner({
         try { writeFileSync(stopFile, 'stop'); } catch { /* ignore */ }
         const outcome = await Promise.race([
           handle.exited.then(() => 'exited'),
-          new Promise((resolvePromise) => setTimeout(() => resolvePromise('timeout'), 20_000)),
+          new Promise((resolvePromise) => setTimeout(() => resolvePromise('timeout'), 45_000)),
         ]);
         log({ event: 'broadcast-stop', outcome });
         if (outcome === 'timeout') await handle.stop();
