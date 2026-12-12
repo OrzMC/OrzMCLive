@@ -116,6 +116,16 @@ plist 里的环境变量填在 `EnvironmentVariables` 中；日志在 `/tmp/orzm
 
 ## 5. 验收
 
+凭证相关（不需要重新授权时，先自检）：
+
+```powershell
+# 只读检查：验证 host.env.ps1 里的 client id/secret/refresh token
+powershell -ExecutionPolicy Bypass -File streaming\broadcast\scripts\check-auth-from-env.ps1
+
+# 需要新的 refresh token 时（从 host.env.ps1 读取 client id/secret）
+powershell -ExecutionPolicy Bypass -File streaming\broadcast\scripts\authorize-from-env.ps1
+```
+
 ```bash
 # 环境
 node streaming/broadcast/scripts/check-host.mjs
