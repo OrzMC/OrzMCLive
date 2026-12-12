@@ -189,3 +189,34 @@ node scripts/summarize-jsonl.mjs /tmp/broadcast.jsonl
 - [ ] 直播机的 systemd/NSSM 配置（不含凭证）
 
 > 以上所有文件都不应包含 stream key 或 OAuth 凭证；本项目日志已脱敏，仍建议交付前 `grep -i "live2/"` 检查一次。
+
+---
+
+## 附录：实机验证记录（Windows 11 / Minecraft 26.3 / 离线服务器）
+
+2026-12-12 在一台 Windows 11 机器（Session 1 桌面会话）上完成：
+
+| 项目 | 结果 |
+|---|---|
+| 环境自检 | node/ffmpeg/libx264/`gdigrab` 全通过；`interactive-session` 通过（Session 1） |
+| 客户端启动 | `orzmc client -v 26.3 -u <account>`，窗口 `Minecraft 26.3` |
+| 窗口捕获 | `--capture window --title "Minecraft 26.3"` 正常抓帧 |
+| 主菜单推流 | 30 s → 56 ok / 1 degraded、30.2 fps、3.2 Mbps、11.5 MB、0 丢帧、exit 0 |
+| 进服后推流 | 28.9 s → 56 ok（98.25%）、30.15 fps、3.1 Mbps、0 丢帧、exit 0 |
+| 平台侧 | 本次用本地回环 RTMP 接收端验证，未涉及 YouTube（无平台健康数据） |
+
+### 实机发现的三个注意点
+
+1. **窗口标题随状态变化**：主菜单为 `Minecraft 26.3`，进服后变为
+   `Minecraft 26.3 - Multiplayer (3rd-party Server)`。gdigrab 的 `title=` 是精确匹配，
+   无人值守建议用 `--capture desktop`，或按实际标题配置并在进服后重启推流。
+2. **离线服务器通常需要 `/login`**：未登录时服务端反复提示，画面可能黑屏/受限。
+   无人值守必须解决自动登录（密码只能来自本机环境变量，不能进仓库）。
+3. **键盘注入在受限环境可能被拦截**：本次 agent 会话里鼠标注入可用、`SendKeys`/`keybd_event`
+   均被忽略（环境有独立的 UI 驱动）。真实桌面会话通常可用，但**必须在直播机上实测**，
+   否则自动登录会静默失败。
+
+### 结论
+
+`Minecraft 窗口 → gdigrab → H.264 → RTMP` 在真实客户端上成立（两条路径均 0 丢帧、约 30 fps）。
+剩余未验证项：真实 YouTube 平台（需要 `YOUTUBE_*` 凭证）与自动登录在目标机器上的可用性。
