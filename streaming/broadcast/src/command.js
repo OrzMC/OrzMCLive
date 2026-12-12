@@ -44,6 +44,8 @@ export function buildPushCommand({
   const bitrate = video.bitrate ?? '6000k';
   const gop = String(Math.max(1, Math.round(fps * keyframeSeconds)));
   const encoder = video.encoder === 'nvenc' ? 'h264_nvenc' : 'libx264';
+  // H.264 level caps the macroblock rate: 4.1 tops out at 1080p30, 1080p60 needs 4.2.
+  const h264Level = fps > 30 ? '4.2' : '4.1';
   if (encoder === 'h264_nvenc') {
     // GPU encoding for hosts where x264 cannot keep up with 1080p60: the picture no longer stutters
     // because the CPU is busy, and at 9 Mbps Turing NVENC is close to x264 veryfast quality.
@@ -53,11 +55,10 @@ export function buildPushCommand({
       '-tune', video.tune ?? 'hq',
       '-rc', 'cbr',
       '-profile:v', 'high',
-      '-level', '4.1',
+      '-level', h264Level,
       '-pix_fmt', 'yuv420p',
+      // h264_nvenc has no keyint_min/sc_threshold (x264-only): a fixed -g is enough.
       '-g', gop,
-      '-keyint_min', gop,
-      '-sc_threshold', '0',
       '-b:v', bitrate,
       '-maxrate', video.maxrate ?? bitrate,
       '-bufsize', video.bufsize ?? deriveBufsize(bitrate),
@@ -72,7 +73,7 @@ export function buildPushCommand({
       '-c:v', 'libx264',
       '-preset', video.preset ?? 'faster',
       '-profile:v', 'high',
-      '-level', '4.1',
+      '-level', h264Level,
       '-pix_fmt', 'yuv420p',
       '-g', gop,
       '-keyint_min', gop,
