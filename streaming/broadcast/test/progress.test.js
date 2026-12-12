@@ -64,13 +64,14 @@ test('accepts an output clock that keeps up with the wall clock', () => {
   assert.deepEqual(evaluateBroadcast(second, first), { status: 'ok', reasons: [] });
 });
 
-test('reports frame drops, low fps and low bitrate', () => {
+test('reports frame drops and low fps but never low bitrate', () => {
   const first = parseProgressBlock(block({ dropFrames: 0 }));
   const second = parseProgressBlock(block({ dropFrames: 100, fps: 12, bitrate: '120.0kbits/s', outTimeUs: 16000000 }));
   const verdict = evaluateBroadcast(second, first);
-  for (const reason of ['dropping-frames', 'low-fps', 'low-bitrate']) {
+  for (const reason of ['dropping-frames', 'low-fps']) {
     assert.ok(verdict.reasons.includes(reason), `missing ${reason}`);
   }
+  assert.ok(!verdict.reasons.includes('low-bitrate'), 'a low bitrate alone is not a fault');
 });
 
 test('reports no-frames-captured when the window produced nothing', () => {

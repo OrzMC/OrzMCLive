@@ -4,7 +4,6 @@ export const DEFAULT_BROADCAST_THRESHOLDS = Object.freeze({
   minOutputRateRatio: 0.5,
   maxDropFramesPerSample: 30,
   minFps: 20,
-  minBitrateKbps: 500,
 });
 
 /**
@@ -70,10 +69,9 @@ export function evaluateBroadcast(sample, previous = null, thresholds = DEFAULT_
   if (sample.fps !== null && sample.fps !== undefined && sample.fps > 0 && sample.fps < thresholds.minFps) {
     reasons.push('low-fps');
   }
-  if (sample.bitrate !== null && sample.bitrate !== undefined
-      && sample.bitrate > 0 && sample.bitrate < thresholds.minBitrateKbps) {
-    reasons.push('low-bitrate');
-  }
+  // No low-bitrate judgement: x264 picks the bitrate from scene complexity, so a dark or static
+  // Minecraft scene legitimately encodes far below the target. Real stalls show up as a frozen
+  // output clock or non-growing frames, which are checked above.
   const status = reasons.length === 0 ? 'ok' : (reasons.includes('not-pushing') ? 'not-pushing' : 'degraded');
   return { status, reasons };
 }
