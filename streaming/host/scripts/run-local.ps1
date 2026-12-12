@@ -19,6 +19,8 @@ if (-not $EnvFile) {
 if ($EnvFile) {
     if (-not (Test-Path $EnvFile)) { throw "env file not found: $EnvFile" }
     Write-Host "loading environment from $EnvFile"
+    # Dot-sourcing is blocked by ExecutionPolicy on unsigned files; parse the file instead.
+    Invoke-Expression (Get-Content -LiteralPath $EnvFile -Raw -Encoding UTF8)
 
 } else {
     Write-Host "no host.env.ps1 found; using defaults and current environment"

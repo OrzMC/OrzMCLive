@@ -195,6 +195,17 @@ process.on('SIGTERM', () => stop('SIGTERM'));
 const clientArgs = splitArgs(CLIENT_ARGS_RAW);
 const broadcastArgs = splitArgs(BROADCAST_ARGS_RAW);
 
+if (!broadcastArgs.includes('--live-api')) {
+  // Fixed stream key mode: fail loudly instead of pushing to a placeholder URL.
+  const ingest = process.env.BROADCAST_INGEST_URL ?? '';
+  if (!ingest || ingest.includes('<') || !/^rtmps?:\/\//.test(ingest)) {
+    console.error('固定直播码模式需要 BROADCAST_INGEST_URL。请在 host.env.ps1 里把 <STREAM_KEY> 换成真实直播码：');
+    console.error('  $env:BROADCAST_INGEST_URL = "rtmp://a.rtmp.youtube.com/live2/你的直播码"');
+    console.error('（不想用固定码就把 BROADCAST_ARGS 换回 --live-api 那一行。）');
+    process.exit(2);
+  }
+}
+
 if (clientArgs.some((arg) => /<[a-z-]+>/.test(arg))) {
   console.error('Set ORZMC_CLIENT_ARGS to your own client command, for example:');
   console.error('  ORZMC_CLIENT_ARGS="client -v 26.3 -u <your-camera-account>"');
