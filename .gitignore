@@ -5,3 +5,7 @@ target/
 # Test/runtime artifacts from the isolated Paper harness
 game-test/out/
 game-test/work/
+
+# Local broadcast host environment (YouTube credentials) — never commit
+host.env.ps1
+*.env.ps1

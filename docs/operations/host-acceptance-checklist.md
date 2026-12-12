@@ -10,6 +10,9 @@
 
 > Windows 注意：必须在**已登录的桌面会话**里运行。Session 0（服务/远程）中进程能启动但
 > 抓不到窗口，`check-host` 会报 `interactive-session` FAIL。
+>
+> 自动进服：`orzmc client -s <server>[:port]`（orzmc ≥ 2.19.0）。若服务器要求 `/login`，
+> 仍需人工登录一次或服务器侧免登录。
 
 ```bash
 cd streaming/broadcast

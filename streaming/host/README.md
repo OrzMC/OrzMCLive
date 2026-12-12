@@ -26,7 +26,7 @@ Minecraft 客户端（离线模式 / orzmc 工具）
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `ORZMC_CLIENT_BIN` | `orzmc` | 客户端可执行文件 |
-| `ORZMC_CLIENT_ARGS` | `client -v 26.3 -u <camera-account>` | 启动参数；**必须填自己的账号**，占位符未替换时会拒绝启动 |
+| `ORZMC_CLIENT_ARGS` | `client -v 26.3 -u <camera-account> -s <server>` | 启动参数；**必须填自己的账号**，占位符未替换时会拒绝启动。`-s` 需要 orzmc ≥ 2.19.0（缺省端口 25565，可用 `host:port`） |
 | `BROADCAST_ARGS` | `--live-api --supervise --capture window --title "Minecraft*" --fps 30 --bitrate 6000k --privacy unlisted` | 传给推流 CLI |
 | `CLIENT_READY_DELAY_MS` | `25000` | 客户端启动后等待多久再开始推流（离线登录 + 进服） |
 | `CLIENT_RESTART_DELAY_MS` | `15000` | 客户端重启前的等待 |
@@ -135,21 +135,20 @@ Live API 开播 → 杀 ffmpeg 观察重连 → 杀客户端观察「重启客�
   推流崩溃不需要重启客户端，客户端崩溃必须重启推流。
 - **不做进程探活**：不轮询窗口/进程，靠"子进程退出 + 推流采样失败"驱动，避免平台差异与误判。
 
-## 7. 已知上游限制：`orzmc` 暂不支持直接联机
+## 7. 自动进服（orzmc ≥ 2.19.0）
 
-当前 `orzmc client` 没有 `--server/-s` 选项，客户端启动后停在主菜单，需要人工点击
-「多人游戏 → 服务器 → 加入」。这使完全无人值守还差一步。
+上游已支持直接联机（需求记录在 [OrzMC/OrzMC#337](https://github.com/OrzMC/OrzMC/issues/337)）：
 
-已向上游提交需求：[OrzMC/OrzMC#337](https://github.com/OrzMC/OrzMC/issues/337)
-（`client: 支持 --server/-s 启动后直接联机`）。可行性与建议实现已在该 issue 中给出：
+```bash
+orzmc client -v 26.3 -u <camera-account> -s <server>[:port]
+orzmc client -v 26.3 -u <camera-account> -s <server> --connect-mode legacy   # 旧版逃生
+```
 
-- `build_launch_command(extra_game=...)` 已支持追加游戏参数，改动面很小
-- 26.3 的 `Main.class` 确认存在 `quickPlayMultiplayer` / `quickPlayPath`（1.20+ 官方启动器路径）
-- 新版没有独立 `--port`，端口需写成 `host:port`
-- 离线服务器可能仍需要 `/login`，与该选项无关
+实测（Windows 11 / 26.3 / 2.19.0）：启动后约 25 秒自动进入服务器，无需任何点击。
 
-在上游支持前，进入服务器的可行方式：
+注意：`-s` 只解决「进服」。若服务器要求 `/login`（AuthMe 等），仍需：
 
-1. 人工点击（当前方式）
-2. 客户端启动后在 GUI 上做 UI 自动化（不稳定；本次实测中键盘注入在受限环境被拦截）
-3. 服务器侧为该账号配置免登录 / 自动登录（AuthMe 等），需要服务器管理员决定
+- 服务器侧给该账号配置自动登录/免登录（本次不采用），或
+- 人工登录一次（AuthMe 的 session 在有效期内重进免登录，实测有效，但会过期）
+
+因此无人值守的剩余风险是 **session 过期后需要重新 /login**。
