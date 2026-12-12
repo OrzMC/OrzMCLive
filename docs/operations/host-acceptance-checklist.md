@@ -264,3 +264,35 @@ node scripts/summarize-jsonl.mjs /tmp/broadcast.jsonl
 | 真实游戏声音 | 本机 dshow 无立体声混音/回环设备（仅麦克风与 UUYC 虚拟设备麦克风端点） | 启用「立体声混音」或装 VB-Cable（见 §2） |
 | L4 72h 长稳 | 需要连续机器与时间窗口 | 按 §5 自定时长运行 |
 | Linux / macOS 真机 | 只在 CI 与文档层面覆盖 | 在目标机器按 §1B/§1C 执行 |
+
+### B5. 真实游戏声音（Stereo Mix，2026-12-12 实测通过）
+
+本机为 **Windows 10 Home 26H2 (build 26300)**，Realtek 驱动的 Stereo Mix 默认在 DirectShow
+层不可见。在「声音控制面板 → 录制 → 显示禁用的设备」中启用后，ffmpeg 立即可见：
+
+```text
+"Stereo Mix (Realtek(R) Audio)" (audio)
+```
+
+验证：播放 1 kHz 正弦、同时采集 3 秒，`volumedetect` 得到 `mean_volume: -19.4 dB`（静音设备为 -91 dB）。
+
+直播命令：
+
+```bash
+node streaming/broadcast/src/cli.js --live-api --supervise --ingest-proto rtmp \
+  --capture window --title "Minecraft*" --fps 30 --bitrate 6000k \
+  --audio device --audio-device "Stereo Mix (Realtek(R) Audio)"
+```
+
+注意：Stereo Mix 捕获的是**全部系统输出**（游戏、音乐、通话提示音都会进直播），
+直播机上应避免同时播放无关音频。
+
+### B6. 接真实音频后暴露并修复的三个问题
+
+| 现象 | 根因 | 修复 |
+|---|---|---|
+| 197 次 `no-frames-captured`、丢 487 帧 | `-progress` 输出节奏与 500ms 采样不同步，同一块被读两次 | 判定去抖：连续两次 frames 不变才计故障（直接调用方保持严格判定） |
+| ffmpeg 在 frame 273 处卡死并触发重启 | Windows dshow 音频缓冲默认值使 ffmpeg 阻塞 | gdigrab 加 `-thread_queue_size 1024`，dshow 加 `-audio_buffer_size 50` |
+| 启动时 6 次 `Error opening input file title=...` 后 `given-up` | 窗口尚未可抓取，supervisor 把启动等待耗在重启预算上 | `startBroadcast` 改为 async，先用单帧 gdigrab 探测窗口（最多 90s），就绪后再启动 |
+
+修复后同配置：**462 采样 / 461 ok / 1 degraded、丢帧 86、零崩溃重启、`health=ok`**。
