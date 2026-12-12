@@ -28,7 +28,7 @@ Minecraft 客户端（离线模式 / orzmc 工具）
 | `ORZMC_CLIENT_BIN` | `orzmc` | 客户端可执行文件 |
 | `ORZMC_CLIENT_ARGS` | `client -v 26.3 -u <camera-account> -s <server>` | 启动参数；**必须填自己的账号**，占位符未替换时会拒绝启动。`-s` 需要 orzmc ≥ 2.19.0（缺省端口 25565，可用 `host:port`） |
 | `BROADCAST_ARGS` | `--live-api --supervise --capture window --title "Minecraft*" --fps 30 --bitrate 6000k --privacy unlisted` | 传给推流 CLI |
-| `CLIENT_READY_DELAY_MS` | `25000` | 客户端启动后等待多久再开始推流（离线登录 + 进服） |
+| `CLIENT_READY_DELAY_MS` | `30000` | 客户端启动后等待多久再开始推流（离线登录 + 进服） |
 | `CLIENT_RESTART_DELAY_MS` | `15000` | 客户端重启前的等待 |
 | `BROADCAST_RESTART_DELAY_MS` | `5000` | 推流重启前的等待 |
 | `MAX_CLIENT_RESTARTS` | `5` | 30 分钟窗口内允许的客户端重启次数，超过则退出（交给外层拉起） |

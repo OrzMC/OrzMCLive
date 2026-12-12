@@ -9,7 +9,7 @@
  * Everything is injected so the policy can be tested without spawning real processes.
  */
 export const DEFAULTS = Object.freeze({
-  clientReadyDelayMs: 25_000,
+  clientReadyDelayMs: 30_000,
   clientRestartDelayMs: 15_000,
   broadcastRestartDelayMs: 5_000,
   maxClientRestarts: 5,
