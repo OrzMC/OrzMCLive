@@ -342,3 +342,42 @@ YouTube 直播的清晰度还取决于观众端的「画质」自动选择：直
 `403 User requests exceed the rate limit`，此时**建流成功、建 broadcast 失败**，于是产生孤儿
 stream（已修复：创建失败即删除）。宿主现在对持续失败的推流做指数退避（5s→…→5min），
 避免把限流放大。做多轮验收时应间隔进行，或改用固定直播码模式（不调用 API）。
+
+### B8. 1080p60 最终配置（NVENC）与四个连带 bug（2026-12-12）
+
+把分辨率修成 1920x1080、帧率提到 60 之后，CPU 编码（x264 faster）在这台 i7-9750H 上撑不住：
+32 个 `output-clock-stalled`、110 丢帧。改用 GPU 编码后一次跑通。
+
+最终配置（`host.env.ps1` 的固定直播码模式）：
+
+```powershell
+$env:BROADCAST_ARGS = '--supervise --capture window --title "Minecraft*" --fps 60 --bitrate 9000k \
+  --encoder nvenc --audio device --audio-device "Stereo Mix (Realtek(R) Audio)"'
+```
+
+| 项目 | 值 |
+|---|---|
+| 采集 | gdigrab 窗口，1920x1080（`HOST_WINDOW_SIZE` 自动调整客户区） |
+| 帧率 | 60（`--fps` 同时驱动采集与编码） |
+| 编码 | `h264_nvenc`，`-preset p5 -tune hq -rc cbr -bf 3 -spatial-aq 1 -temporal-aq 1 -rc-lookahead 20` |
+| profile / level | High / **4.2**（1080p60 的最低等级；4.1 只够 1080p30） |
+| 码率 | 9000 kbps CBR，bufsize 18000k，2 秒关键帧（`-g 120`） |
+| 音频 | AAC 192 kbps，Stereo Mix 系统声音 |
+
+实测（266 秒）：**514 采样 / 514 ok / 0 degraded**、平均 **9185 kbps**、**62 fps**、292 MB、
+丢帧 366（2.3%，主要来自 gdigrab 在 1080p60 的抓取损耗）、单会话无重启。
+
+#### 这一轮修掉的四个真问题
+
+| 现象 | 根因 | 修复 |
+|---|---|---|
+| `ffmpeg exited with code -22` | `-keyint_min` / `-sc_threshold` 是 x264 专用，h264_nvenc 不认 | NVENC 分支去掉这两个参数（GOP 由 `-g` 决定） |
+| `InitializeEncoder failed: Invalid Level` | `-level 4.1` 不支持 1080p60 | 按帧率选等级：>30fps 用 4.2，否则 4.1 |
+| 60fps 反而不流畅 | `--fps` 只改了输出，gdigrab 仍按 30fps 抓，编码器重复帧补齐 | `--fps` 同时设置采集帧率（`-framerate 60 -r 60`） |
+| 调窗口后 6 次 `Error opening input file` | 改客户区会让客户端重建窗口，resize 前探测的标题失效 | resize 后等 3 秒重新探测标题，再探测可抓取 |
+
+#### 硬件分工建议
+
+- 有独显（NVENC）→ `--encoder nvenc`，CPU 占用接近 0，1080p60 稳定；
+- 只有 CPU → `--fps 30 --bitrate 6000k`（x264 faster 在 i7-9750H 上 30fps 无压力）；
+- 无采集设备 → 自动补静音音轨（仍需 `--ingest-proto rtmp` 或固定直播码）。
