@@ -296,3 +296,49 @@ node streaming/broadcast/src/cli.js --live-api --supervise --ingest-proto rtmp \
 | 启动时 6 次 `Error opening input file title=...` 后 `given-up` | 窗口尚未可抓取，supervisor 把启动等待耗在重启预算上 | `startBroadcast` 改为 async，先用单帧 gdigrab 探测窗口（最多 90s），就绪后再启动 |
 
 修复后同配置：**462 采样 / 461 ok / 1 degraded、丢帧 86、零崩溃重启、`health=ok`**。
+
+### B7. 画质与流畅度：分辨率才是第一位（2026-12-12）
+
+验收时"画面糊"的真正原因不是码率，而是 **Minecraft 记住了 854x480 的小窗口**：
+编码器一直在为 480p 分配 6-9 Mbps，平台拿到的仍是 480p。`options.txt` 的
+`overrideWidth/Height` 会被客户端在退出时重写，改它无效。
+
+修复：宿主启动推流前用 `HOST_WINDOW_SIZE=1920x1080` 调整**客户区**（自动扣除窗口边框），
+日志出现 `window-resize result=client=1920x1080`，随后 `capture-ready ready=true`。
+
+#### YouTube 官方直播编码参考（1080p）
+
+| 项目 | 官方建议 | 本项目默认 |
+|---|---|---|
+| 分辨率 / 帧率 | 1920x1080 @ 30 或 60 fps | 1920x1080 @ 60 fps |
+| 视频码率（1080p30） | 3000–6000 kbps | 6000 kbps |
+| 视频码率（1080p60） | 4500–9000 kbps | 9000 kbps |
+| 关键帧间隔 | 2 秒（最多 4 秒） | 2 秒（`-g 60 -keyint_min 60 -sc_threshold 0`） |
+| 编码器 / profile | H.264 High | `libx264 -profile:v high -level 4.1` |
+| 码率控制 | CBR | `-minrate = -maxrate = -b:v`，`nal-hrd=cbr`，`bufsize` 2x |
+| 音频 | AAC-LC 48 kHz 立体声，≥128 kbps | AAC 192 kbps |
+
+#### 三组配置实测对比（同一台 i7-9750H）
+
+| 配置 | 分辨率 | 平均码率 | 帧率 | 丢帧 | healthStatus |
+|---|---|---|---|---|---|
+| 旧：veryfast + zerolatency, 30fps/6000k | 854x480 | 2538 kbps | 30.3 | 86 | `ok` |
+| 新：faster + CBR, 30fps/6000k | 854x480 | 6208 kbps | 30.2 | 46 | `good` |
+| 新：faster + CBR, 60fps/9000k | 854x480 | 9174 kbps | 60.6 | 89 | `good` |
+| 目标：faster + CBR, 60fps/9000k | **1920x1080** | 待复测（API 限流） | — | — | — |
+
+`-tune zerolatency` 会关闭 B 帧和 lookahead，是同码率下画面发糊的主因，已从默认值移除；
+`--tune` 仍可显式指定给算力不足的机器。
+
+#### 播放器侧注意
+
+YouTube 直播的清晰度还取决于观众端的「画质」自动选择：直播刚开播的一两分钟内，
+转码档位可能还停在较低分辨率，观众需要手动选到 1080p60 才能看到真实画质。
+验收时请以 **YouTube Studio 的「流健康状况」= 良好** 加上播放器手动 1080p60 为准。
+
+#### API 配额注意（本次踩坑）
+
+`liveStreams.insert` / `liveBroadcasts.insert` 有按用户的请求速率限制。短时间内反复测试会命中
+`403 User requests exceed the rate limit`，此时**建流成功、建 broadcast 失败**，于是产生孤儿
+stream（已修复：创建失败即删除）。宿主现在对持续失败的推流做指数退避（5s→…→5min），
+避免把限流放大。做多轮验收时应间隔进行，或改用固定直播码模式（不调用 API）。
