@@ -157,3 +157,37 @@ test('the audio summary records the device but keeps no secrets', () => {
   assert.equal(summary.audio.device, 'CABLE Output');
   assert.ok(!JSON.stringify(summary).includes(KEY));
 });
+
+test('nvenc uses the GPU encoder with level 4.2 at 60fps', () => {
+  const { args, summary } = buildPushCommand({
+    capture: { kind: 'lavfi' },
+    video: { fps: 60, bitrate: '9000k', encoder: 'nvenc' },
+    audio: { kind: 'lavfi' },
+    ingestUrl: ingest,
+  });
+  const joined = args.join(' ');
+  assert.ok(joined.includes('-c:v h264_nvenc'));
+  assert.ok(joined.includes('-level 4.2'), '1080p60 needs level 4.2');
+  assert.ok(joined.includes('-rc cbr'));
+  assert.ok(joined.includes('-g 120'), '2s keyframe at 60fps');
+  assert.ok(!joined.includes('-sc_threshold'), 'x264-only flag must not reach nvenc');
+  assert.ok(!joined.includes('-keyint_min'), 'x264-only flag must not reach nvenc');
+  assert.ok(!joined.includes('-x264-params'), 'x264 params must not reach nvenc');
+  assert.equal(summary.video.encoder, 'nvenc');
+  assert.equal(summary.video.preset, 'p5');
+});
+
+test('x264 keeps level 4.1 at 30fps and reports the CBR settings', () => {
+  const { args, summary } = buildPushCommand({
+    capture: { kind: 'lavfi' },
+    video: { fps: 30, bitrate: '6000k' },
+    audio: { kind: 'lavfi' },
+    ingestUrl: ingest,
+  });
+  const joined = args.join(' ');
+  assert.ok(joined.includes('-c:v libx264'));
+  assert.ok(joined.includes('-level 4.1'));
+  assert.ok(joined.includes('nal-hrd=cbr'));
+  assert.equal(summary.video.encoder, 'x264');
+  assert.equal(summary.video.rateControl, 'cbr');
+});

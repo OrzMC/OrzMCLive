@@ -46,3 +46,24 @@ test('window capture requires a title', { timeout: 20000 }, async () => {
   assert.equal(result.code, 1);
   assert.match(result.stderr, /--capture window requires --title/);
 });
+
+test('--fps drives both the capture and the output rate', { timeout: 20000 }, async () => {
+  const result = await run(['--dry-run', '--capture', 'desktop', '--fps', '60'], {
+    BROADCAST_INGEST_URL: `rtmps://a.rtmps.youtube.com/live2/${KEY}`,
+  });
+  assert.equal(result.code, 0, result.stderr);
+  const joined = JSON.parse(result.stdout).argv.join(' ');
+  assert.ok(joined.includes('-framerate 60'), 'capture must grab at the requested rate');
+  assert.ok(joined.includes('-r 60'), 'output rate must match');
+});
+
+test('--encoder nvenc reaches the command', { timeout: 20000 }, async () => {
+  const result = await run(
+    ['--dry-run', '--capture', 'desktop', '--fps', '60', '--bitrate', '9000k', '--encoder', 'nvenc'],
+    { BROADCAST_INGEST_URL: `rtmps://a.rtmps.youtube.com/live2/${KEY}` },
+  );
+  assert.equal(result.code, 0, result.stderr);
+  const parsed = JSON.parse(result.stdout);
+  assert.ok(parsed.argv.join(' ').includes('-c:v h264_nvenc'));
+  assert.equal(parsed.summary.video.encoder, 'nvenc');
+});
