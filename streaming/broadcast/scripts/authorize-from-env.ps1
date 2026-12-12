@@ -18,15 +18,16 @@ if (-not (Test-Path $EnvFile)) { throw "env file not found: $EnvFile" }
 Write-Host "loading $EnvFile"
 . $EnvFile
 
+$report = { param($v) if (-not $v) { "<empty>" } elseif ($v -match "^<.*>$") { "<placeholder>" } else { "<set>" } }
 if (-not $env:YOUTUBE_CLIENT_ID -or -not $env:YOUTUBE_CLIENT_SECRET) {
-    throw "host.env.ps1 缺少 YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET"
+    throw ("host.env.ps1 缺少 YOUTUBE_CLIENT_ID/YOUTUBE_CLIENT_SECRET (client_id={0}, client_secret={1}); 文件: {2}" -f (
+        & $report $env:YOUTUBE_CLIENT_ID), (& $report $env:YOUTUBE_CLIENT_SECRET), $EnvFile)
 }
 
 if ($Check) {
-    $mask = { param($v) if (-not $v) { "<empty>" } elseif ($v -match "^<.*>$") { "<placeholder>" } else { "<set>" } }
-    "client_id     : {0} (len {1})" -f (& $mask $env:YOUTUBE_CLIENT_ID), ("" + $env:YOUTUBE_CLIENT_ID).Length
-    "client_secret : {0} (len {1})" -f (& $mask $env:YOUTUBE_CLIENT_SECRET), ("" + $env:YOUTUBE_CLIENT_SECRET).Length
-    "refresh_token : {0} (len {1})" -f (& $mask $env:YOUTUBE_REFRESH_TOKEN), ("" + $env:YOUTUBE_REFRESH_TOKEN).Length
+    "client_id     : {0} (len {1})" -f (& $report $env:YOUTUBE_CLIENT_ID), ("" + $env:YOUTUBE_CLIENT_ID).Length
+    "client_secret : {0} (len {1})" -f (& $report $env:YOUTUBE_CLIENT_SECRET), ("" + $env:YOUTUBE_CLIENT_SECRET).Length
+    "refresh_token : {0} (len {1})" -f (& $report $env:YOUTUBE_REFRESH_TOKEN), ("" + $env:YOUTUBE_REFRESH_TOKEN).Length
     $proxyText = $env:HTTPS_PROXY
     if (-not $proxyText) { $proxyText = $env:https_proxy }
     if (-not $proxyText) { $proxyText = "<unset>" }
