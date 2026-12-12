@@ -666,23 +666,24 @@ HTTPS_PROXY probably points at the wrong port. Retry with:
 `check-youtube-auth.mjs` 在检测到 `HTTPS_PROXY` 时会改用 `curl` 发起请求（Node 的 fetch 不读代理），
 因此自检也只需要设置环境变量即可。
 
-## 13. 推流卡住但进程不退出（网络被阻断）
+## 13. 推流卡住但进程不退出（ffmpeg 的 httpproxy 对 RTMPS 不可靠）
 
-症状：`stream-created / bound` 都成功，但采样里 `frames`、`outTimeMs`、`totalSizeBytes` **完全冻结**，
-`fps` 逐渐下降，最终连续 `degraded`（`output-clock-stalled` + `no-frames-captured`）触发重启。
+症状： 都成功，但采样里 、、 **完全冻结**，
+ 逐渐下降，最终连续 （ + ）触发重启。
 
-原因：API 调用走代理（正常），但 **ffmpeg 的 RTMPS 不使用系统/浏览器代理**，直连被阻断后阻塞在写 socket。
+**根因（实测确认）**：当环境里存在  时，ffmpeg 会用  协议推 RTMPS。该路径在
+约 8.6 KB 后断开，日志为：
 
-现在 `--live-api` 会先做 TCP 预检，直接给出结论：
 
-```
-推流前预检失败: a.rtmps.youtube.com:443 (ECONNREFUSED)
-无法直连 a.rtmps.youtube.com：ffmpeg 不会使用系统/浏览器代理，RTMPS 也不支持 HTTP 代理。
-可选方案：
-  1) 让代理软件启用 TUN / 透明代理（ffmpeg 流量同样走代理）；
-  2) 本地端口转发到平台入口后推 127.0.0.1；
-  3) 在没有该限制的机器上运行（CI runner 已验证可用）；
-  4) 确认防火墙/出网策略允许 443 出站。
-```
 
-`--skip-preflight` 可跳过检查（已确认网络可用时）。
+看起来像网络被墙，实际是 ffmpeg 的代理实现对 RTMPS 不可用；清除代理变量让它走系统路由（TUN）后，
+同一台机器、同一网络、同一 key 可以正常推流（，退出码 0）。
+
+**代码已处理**：推流子进程默认清除 （含小写），API 调用仍走代理。
+如需保留代理变量（例如没有 TUN、只有显式代理的机器），设置 。
+
+**排查顺序**：
+
+1.  的 TCP 预检是否通过（）；
+2. 采样里  是否递增；冻结时开  看是否出现 ；
+3. 确认  未被意外设置。

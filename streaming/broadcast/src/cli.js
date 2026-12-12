@@ -7,6 +7,7 @@ import { DEFAULT_BACKOFF, supervise } from './supervisor.js';
 import { createYouTubeLiveApi } from './youtube-live.js';
 import { runLiveSession } from './live-session.js';
 import { checkTcpReachable, hintForBlockedIngest } from './preflight.js';
+import { ffmpegEnv } from './proxy-env.js';
 import { looksUnredacted, redactSecrets, redactUrl } from '../../shared/url.js';
 
 const USAGE = `Usage: node src/cli.js [--dry-run|--execute|--supervise] [options]
@@ -278,7 +279,12 @@ async function runPushSession({ options, ingestUrl, attempt, state }) {
     ingestUrl,
   });
 
-  const child = spawn('ffmpeg', [...args, '-progress', 'pipe:1'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  // RTMPS through ffmpeg's httpproxy drops after a few KB; on a TUN host the proxy variables must
+  // be hidden so ffmpeg follows the system route. ORZMC_FFMPEG_KEEP_PROXY=1 keeps them.
+  const child = spawn('ffmpeg', [...args, '-progress', 'pipe:1'], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: ffmpegEnv(process.env, { keepProxy: process.env.ORZMC_FFMPEG_KEEP_PROXY === '1' }),
+  });
   state.child = child;
   state.attempt = attempt;
 
