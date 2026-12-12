@@ -23,7 +23,7 @@ if (-not $env:YOUTUBE_CLIENT_ID -or -not $env:YOUTUBE_CLIENT_SECRET) {
 }
 
 if ($Check) {
-    $mask = { param($v) if (-not $v) { "<empty>" } else { "<set>" } }
+    $mask = { param($v) if (-not $v) { "<empty>" } elseif ($v -match "^<.*>$") { "<placeholder>" } else { "<set>" } }
     "client_id     : {0} (len {1})" -f (& $mask $env:YOUTUBE_CLIENT_ID), ("" + $env:YOUTUBE_CLIENT_ID).Length
     "client_secret : {0} (len {1})" -f (& $mask $env:YOUTUBE_CLIENT_SECRET), ("" + $env:YOUTUBE_CLIENT_SECRET).Length
     "refresh_token : {0} (len {1})" -f (& $mask $env:YOUTUBE_REFRESH_TOKEN), ("" + $env:YOUTUBE_REFRESH_TOKEN).Length
