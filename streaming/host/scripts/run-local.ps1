@@ -19,7 +19,7 @@ if (-not $EnvFile) {
 if ($EnvFile) {
     if (-not (Test-Path $EnvFile)) { throw "env file not found: $EnvFile" }
     Write-Host "loading environment from $EnvFile"
-    . $EnvFile
+
 } else {
     Write-Host "no host.env.ps1 found; using defaults and current environment"
 }

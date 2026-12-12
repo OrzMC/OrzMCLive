@@ -16,7 +16,6 @@ $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..\..")
 if (-not $EnvFile) { $EnvFile = Join-Path $repoRoot "host.env.ps1" }
 if (-not (Test-Path $EnvFile)) { throw "env file not found: $EnvFile" }
 Write-Host "loading $EnvFile"
-. $EnvFile
 
 $report = { param($v) if (-not $v) { "<empty>" } elseif ($v -match "^<.*>$") { "<placeholder>" } else { "<set>" } }
 if (-not $env:YOUTUBE_CLIENT_ID -or -not $env:YOUTUBE_CLIENT_SECRET) {

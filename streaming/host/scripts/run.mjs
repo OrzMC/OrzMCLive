@@ -25,6 +25,7 @@ import { dirname, resolve } from 'node:path';
 import { createHostRunner } from '../src/client-runner.js';
 import { splitArgs } from '../src/args.js';
 import { hasTitleArg, replaceTitleArg } from '../src/window-title.js';
+import { waitForGameExit } from '../src/game-process.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BROADCAST_CLI = resolve(HERE, '../../broadcast/src/cli.js');
@@ -56,6 +57,40 @@ function detectWindowTitle() {
     return title || null;
   } catch {
     return null;
+  }
+}
+
+/** PIDs of the actual game processes (the launcher exits, the JVM keeps running). */
+function detectGameProcesses() {
+  try {
+    if (process.platform === 'win32') {
+      const out = execFileSync('powershell', [
+        '-NoProfile',
+        '-Command',
+        "(Get-Process java -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like 'Minecraft*' } | Select-Object -ExpandProperty Id)",
+      ], { encoding: 'utf8', timeout: 15_000 }).trim();
+      return out.split(/\s+/).filter(Boolean).map(Number);
+    }
+    const out = execFileSync('pgrep', ['-f', 'net.minecraft.client.main.Main'], { encoding: 'utf8', timeout: 15_000 }).trim();
+    return out.split(/\s+/).filter(Boolean).map(Number);
+  } catch {
+    return [];
+  }
+}
+
+function stopGameProcesses() {
+  try {
+    if (process.platform === 'win32') {
+      execFileSync('powershell', [
+        '-NoProfile',
+        '-Command',
+        "Get-Process java -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like 'Minecraft*' } | Stop-Process -Force",
+      ], { encoding: 'utf8', timeout: 20_000 });
+    } else {
+      execFileSync('pkill', ['-f', 'net.minecraft.client.main.Main'], { encoding: 'utf8', timeout: 20_000 });
+    }
+  } catch {
+    // nothing running
   }
 }
 
@@ -109,7 +144,30 @@ if (clientArgs.some((arg) => /<[a-z-]+>/.test(arg))) {
 log({ event: 'config', clientBin: CLIENT_BIN, clientArgs, broadcastArgs });
 
 const runner = createHostRunner({
-  startClient: () => spawnTracked(CLIENT_BIN, clientArgs, 'client'),
+  startClient: () => {
+    const launcher = spawnTracked(CLIENT_BIN, clientArgs, 'client-launcher');
+    const exited = (async () => {
+      const result = await launcher.exited;
+      if (result.code !== 0) {
+        log({ event: 'launcher-failed', code: result.code, signal: result.signal });
+        return result;
+      }
+      log({ event: 'launcher-finished', message: 'launcher exited; monitoring the game process' });
+      const outcome = await waitForGameExit({
+        detect: detectGameProcesses,
+        shouldStop: () => stopped,
+      });
+      log({ event: 'game-monitor-ended', outcome });
+      return { code: 0, outcome };
+    })();
+    return {
+      exited,
+      stop: async () => {
+        await launcher.stop();
+        stopGameProcesses();
+      },
+    };
+  },
   startBroadcast: () => {
     let args = broadcastArgs;
     if (hasTitleArg(broadcastArgs)) {

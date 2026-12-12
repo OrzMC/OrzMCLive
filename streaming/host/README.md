@@ -47,6 +47,16 @@ export ORZMC_CLIENT_ARGS='client -v 26.3 -u camera_bot'
 > 如果目标服务器需要显式地址且 `orzmc` 支持 `--server`，把 `--server <host>` 一并写进 `ORZMC_CLIENT_ARGS`；
 > 若不支持，请在 `orzmc` 自己的配置里设置服务器地址。
 
+## 2.4 `orzmc client` 是启动器，不是游戏进程
+
+`orzmc client` 拉起 JVM 后会**自己以 0 退出**。因此 `run.mjs` 不把启动器退出当成客户端崩溃，而是：
+
+1. 等待启动器退出（非 0 视为启动失败）；
+2. 轮询真正的游戏进程（Windows：`java` + 窗口标题 `Minecraft*`；Linux/macOS：`pgrep -f net.minecraft.client.main.Main`）；
+3. 游戏进程消失才视为客户端结束，并据此重启。
+
+否则会出现「启动器退出 → 误判崩溃 → 反复重启 → 多个客户端实例」的循环。
+
 ## 2.5 必须从桌面会话运行（Session 0 会抓不到画面）
 
 Windows 服务/远程会话（Session 0）里进程能启动、窗口却不存在，`gdigrab` 只会得到空白。
