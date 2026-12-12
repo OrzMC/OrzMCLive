@@ -150,5 +150,5 @@ P0 退出条件逐项对照：
 **L3 补充（2026-12-11）**：三平台采集与音频路径已实现（Windows `gdigrab`+dshow、Linux `x11grab`+pulse monitor、macOS `avfoundation` 同源）；真实推流已通过测试图案（60.27s）、Linux 桌面捕获（60.0s/30.13fps）、桌面+合成音轨（45.0s/83 ok 采样/0 丢帧）。**Live API 全链路已通过**（Run #48772246518：建流→绑定→自动开播→推流 30s→结束→`health=good`→清理）。剩余：三平台**真实系统声音**与 Minecraft 画面在直播机上的实机验证，以及 supervisor 在直播机上的崩溃重连实测。验收流程见 [直播机验收清单](../operations/host-acceptance-checklist.md)（含环境自检与 JSONL 报告工具）。
 
 **上游依赖（已提 issue，不在本仓库实现）：** 无人值守自动进服需要 `orzmc client` 支持 `--server/-s`；
-已提交 [OrzMC/OrzMC#337](https://github.com/OrzMC/OrzMCLive/issues/337)（正确链接见 https://github.com/OrzMC/OrzMC/issues/337）。
+已提交 [OrzMC/OrzMC#337](https://github.com/OrzMC/OrzMC/issues/337)。
 在上游落地前，进服仍需人工点击，或由服务器侧为该账号配置免登录。
