@@ -1,0 +1,178 @@
+name: YouTube Push Smoke
+
+# Manual only: real pushes consume bandwidth and send content to a real platform.
+# The stream key lives in the repository secret BROADCAST_INGEST_URL and is never
+# accepted as a workflow input (inputs are recorded in the public run metadata).
+on:
+  workflow_dispatch:
+  # workflow_dispatch is only registered on the default branch, so a path-filtered push
+  # trigger lets the same job run from the working branch without touching main.
+  push:
+    branches:
+      - feat/cameraoperator-recovery-adapter
+    paths:
+      - 'streaming/broadcast/.smoke-trigger'
+    inputs:
+      seconds:
+        description: 'Push duration in seconds (default 60)'
+        required: false
+        default: '60'
+      bitrate:
+        description: 'Video bitrate (default 2500k)'
+        required: false
+        default: '2500k'
+
+permissions:
+  contents: read
+
+jobs:
+  push-smoke:
+    name: Push a test pattern to YouTube and sample the local health
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check that the required secrets exist
+        env:
+          BROADCAST_INGEST_URL: ${{ secrets.BROADCAST_INGEST_URL }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: |
+          set -euo pipefail
+          LIVE=$(sed -n 's/^live=//p' streaming/broadcast/.smoke-args 2>/dev/null || true)
+          if [ "${LIVE:-0}" = "1" ]; then
+            for name in YOUTUBE_CLIENT_ID YOUTUBE_CLIENT_SECRET YOUTUBE_REFRESH_TOKEN; do
+              eval "value=\${name}"
+              if [ -z "${value}" ]; then
+                echo "::error::live=1 requires the repository secret ${name}"
+                exit 1
+              fi
+            done
+            echo "live mode: OAuth secrets present (values are never printed)"
+          else
+            if [ -z "${BROADCAST_INGEST_URL:-}" ]; then
+              echo "::error::Repository secret BROADCAST_INGEST_URL is missing."
+              exit 1
+            fi
+            echo "fixed-key mode: ingest secret present (length ${#BROADCAST_INGEST_URL})"
+          fi
+
+      - name: Ensure ffmpeg
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg > /dev/null || ! command -v ffprobe > /dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+          ffmpeg -version | head -1
+
+      - name: Prepare a virtual display for desktop capture
+        working-directory: streaming/broadcast
+        run: |
+          set -euo pipefail
+          CAPTURE=$(sed -n 's/^capture=//p' .smoke-args 2>/dev/null || true)
+          if [ "${CAPTURE:-lavfi}" != "desktop" ]; then
+            echo "capture mode is ${CAPTURE:-lavfi}; no virtual display needed"
+            exit 0
+          fi
+          sudo apt-get install -y -qq xvfb
+          Xvfb :99 -screen 0 1280x720x24 > /tmp/xvfb.log 2>&1 &
+          sleep 2
+          # Put a visible pattern on the virtual screen so x11grab has real content.
+          SDL_AUDIODRIVER=dummy DISPLAY=:99 ffplay -loglevel error -noborder \
+            -window_title ProbeScreen -f lavfi -i testsrc=size=1280x720:rate=30 \
+            > /tmp/ffplay.log 2>&1 &
+          sleep 3
+          echo "virtual display ready on :99"
+          tail -3 /tmp/ffplay.log || true
+
+      - name: Push test pattern
+        working-directory: streaming/broadcast
+        env:
+          BROADCAST_INGEST_URL: ${{ secrets.BROADCAST_INGEST_URL }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          DISPLAY: :99
+        run: |
+          set -euo pipefail
+          CAPTURE=$(sed -n 's/^capture=//p' .smoke-args 2>/dev/null || true)
+          SECONDS_IN=$(sed -n 's/^seconds=//p' .smoke-args 2>/dev/null || true)
+          BITRATE_IN=$(sed -n 's/^bitrate=//p' .smoke-args 2>/dev/null || true)
+
+          case "${CAPTURE:-lavfi}" in
+            lavfi|desktop) CAPTURE="${CAPTURE:-lavfi}" ;;
+            *) echo "::error::.smoke-args capture must be lavfi or desktop"; exit 1 ;;
+          esac
+          case "${SECONDS_IN:-60}" in
+            ''|*[!0-9]*) echo "::error::.smoke-args seconds must be an integer"; exit 1 ;;
+            *) SMOKE_SECONDS="$SECONDS_IN" ;;
+          esac
+          case "${BITRATE_IN:-2500k}" in
+            *k) BITRATE="$BITRATE_IN" ;;
+            *) echo "::error::.smoke-args bitrate must look like 2500k"; exit 1 ;;
+          esac
+          AUDIO_IN=$(sed -n 's/^audio=//p' .smoke-args 2>/dev/null || true)
+          case "${AUDIO_IN:-none}" in
+            none|lavfi|device|desktop) AUDIO="${AUDIO_IN:-none}" ;;
+            *) echo "::error::.smoke-args audio must be none, lavfi, device or desktop"; exit 1 ;;
+          esac
+
+          LIVE=$(sed -n 's/^live=//p' .smoke-args 2>/dev/null || true)
+          DELETE=$(sed -n 's/^delete=//p' .smoke-args 2>/dev/null || true)
+
+          echo "capture=$CAPTURE audio=$AUDIO duration=${SMOKE_SECONDS}s bitrate=$BITRATE live=${LIVE:-0}"
+          AUDIO_ARGS="--audio $AUDIO"
+          LIVE_ARGS=""
+          if [ "${LIVE:-0}" = "1" ]; then
+            LIVE_ARGS="--live-api --privacy unlisted --live-resolution 720p --live-frame-rate 30fps"
+            if [ "${DELETE:-1}" = "1" ]; then LIVE_ARGS="$LIVE_ARGS --delete-after"; fi
+          fi
+
+          node src/cli.js $LIVE_ARGS --execute \
+            --capture "$CAPTURE" $AUDIO_ARGS \
+            --fps 30 --bitrate "$BITRATE" \
+            --max-runtime "$SMOKE_SECONDS" \
+            --degraded-restart 10 \
+            --out samples.jsonl
+
+      - name: Summarise samples
+        if: always()
+        working-directory: streaming/broadcast
+        run: |
+          set -euo pipefail
+          {
+            echo "## YouTube push smoke"
+            echo
+            if [ -f samples.jsonl ]; then
+              echo "- samples: $(grep -c '"type":"sample"' samples.jsonl || true)"
+              echo "- verdicts:"
+              echo '```'
+              grep -o '"status":"[a-z-]*"' samples.jsonl | sort | uniq -c || true
+              echo '```'
+              echo "- first and last sample (ingest already redacted):"
+              echo '```'
+              head -1 samples.jsonl | cut -c1-400 || true
+              tail -1 samples.jsonl | cut -c1-400 || true
+              echo '```'
+            else
+              echo "- no samples were written"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload samples
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yt-smoke-samples
+          path: streaming/broadcast/samples.jsonl
+          if-no-files-found: warn
+          retention-days: 7

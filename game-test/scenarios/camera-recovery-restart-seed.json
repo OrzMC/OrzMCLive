@@ -1,0 +1,26 @@
+{
+  "name": "Camera recovery P0 T5 seed: leave a durable RECOVERY_PENDING session for the restart test",
+  "tags": ["camera-recovery", "restart", "seed", "p0", "t5"],
+  "isolation": "fresh-server",
+  "timeout": 300,
+  "players": [
+    { "name": "cam_rst_op", "op": true },
+    { "name": "cam_rst_target" }
+  ],
+  "steps": [
+    { "on": "server", "action": "command", "command": "fill 9 -62 7 11 -62 9 minecraft:stone" },
+    { "on": "server", "action": "command", "command": "gamemode creative cam_rst_target" },
+    { "on": "server", "action": "command", "command": "tp cam_rst_target 10 -61 8 180 0" },
+    { "on": "server", "action": "command", "command": "give cam_rst_target minecraft:emerald 4" },
+    { "action": "wait", "seconds": 2 },
+
+    { "on": "cam_rst_op", "action": "chat", "text": "/camera-recovery start cam_rst_target" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_START session=", "timeout": 15 },
+    { "on": "cam_rst_target", "action": "wait_for_log", "pattern": "(?i)ahora eres la c.mara de emisi.n", "timeout": 15 },
+
+    { "on": "server", "action": "command", "command": "kick cam_rst_target target-offline-before-restart" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_LEDGER_SAVED.*phase=RECOVERY_PENDING", "timeout": 15 },
+    { "on": "cam_rst_op", "action": "chat", "text": "/camera-recovery status" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_STATUS.*phase=RECOVERY_PENDING.*sessions=1", "timeout": 10 }
+  ]
+}

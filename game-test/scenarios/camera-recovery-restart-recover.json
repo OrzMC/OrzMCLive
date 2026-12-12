@@ -1,0 +1,17 @@
+{
+  "name": "Camera recovery P0 T5 recover: a cold server loads the pending ledger and restores the rejoining target",
+  "tags": ["camera-recovery", "restart", "recover", "p0", "t5"],
+  "isolation": "fresh-server",
+  "timeout": 300,
+  "players": [
+    { "name": "cam_rst_op", "op": true },
+    { "name": "cam_rst_target" }
+  ],
+  "steps": [
+    { "on": "cam_rst_op", "action": "chat", "text": "/camera-recovery status" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_STATUS.*sessions=1", "timeout": 30 },
+    { "on": "cam_rst_target", "action": "screenshot", "name": "target-after-restart-recovery" },
+    { "on": "cam_rst_op", "action": "chat", "text": "/camera-recovery status" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_STATUS.*session=none.*sessions=1", "timeout": 15 }
+  ]
+}

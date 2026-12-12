@@ -1,0 +1,427 @@
+{
+  "name": "Camera recovery P0 T6: preset shots play inside an adapter session and recovery restores the target",
+  "tags": [
+    "camera-recovery",
+    "preset-playback",
+    "slider",
+    "p0",
+    "t6"
+  ],
+  "isolation": "fresh-server",
+  "timeout": 420,
+  "players": [
+    {
+      "name": "cam_play_op",
+      "op": true
+    },
+    {
+      "name": "cam_play_target"
+    }
+  ],
+  "steps": [
+    {
+      "on": "server",
+      "action": "command",
+      "command": "fill -16 -61 -16 32 -61 32 minecraft:stone"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "fill 8 -59 14 9 -57 14 minecraft:red_concrete"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "fill -6 -59 14 -5 -57 14 minecraft:red_concrete"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "fill 5 -59 14 6 -57 14 minecraft:blue_concrete"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "fill 7 -59 7 9 -59 9 minecraft:stone"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "scoreboard objectives add crg_base dummy"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "scoreboard objectives add crg_now dummy"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "scoreboard objectives add crx_base dummy"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "scoreboard objectives add crx_restored dummy"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "scoreboard objectives add crx_fixed dummy"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "scoreboard objectives add cry_fixed dummy"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "scoreboard objectives add crx_slider dummy"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "gamemode survival cam_play_target"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "tp cam_play_target 10 -60 8 180 0"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "give cam_play_target minecraft:diamond 3"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "tp cam_play_op 8 -58 8 0 0"
+    },
+    {
+      "on": "cam_play_op",
+      "action": "chat",
+      "text": "/cam add rec_fixed 1"
+    },
+    {
+      "on": "cam_play_op",
+      "action": "wait_for_log",
+      "pattern": "(?i)rec_fixed",
+      "timeout": 10
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "tp cam_play_op -5 -58 8 0 0"
+    },
+    {
+      "on": "cam_play_op",
+      "action": "chat",
+      "text": "/cam slider start rec_slider"
+    },
+    {
+      "on": "cam_play_op",
+      "action": "wait_for_log",
+      "pattern": "(?i)rec_slider",
+      "timeout": 10
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "tp cam_play_op 5 -58 8 0 0"
+    },
+    {
+      "on": "cam_play_op",
+      "action": "chat",
+      "text": "/cam slider end rec_slider 8 2"
+    },
+    {
+      "on": "cam_play_op",
+      "action": "wait_for_log",
+      "pattern": "(?i)rec_slider",
+      "timeout": 10
+    },
+    {
+      "on": "cam_play_op",
+      "action": "chat",
+      "text": "/cam list"
+    },
+    {
+      "action": "wait",
+      "seconds": 2
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute store result score cam_play_target crg_base run data get entity cam_play_target playerGameType"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute store result score cam_play_target crx_base run data get entity cam_play_target Pos[0]"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "scoreboard objectives add cry_base dummy"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute store result score cam_play_target cry_base run data get entity cam_play_target Pos[1]"
+    },
+    {
+      "on": "cam_play_op",
+      "action": "chat",
+      "text": "/cam operator"
+    },
+    {
+      "on": "cam_play_op",
+      "action": "wait_for_log",
+      "pattern": "(?i)modo operador activado",
+      "timeout": 10
+    },
+    {
+      "on": "cam_play_op",
+      "action": "chat",
+      "text": "/camera-recovery start cam_play_target"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_START session=",
+      "timeout": 15
+    },
+    {
+      "on": "cam_play_target",
+      "action": "wait_for_log",
+      "pattern": "(?i)ahora eres la c.mara de emisi.n",
+      "timeout": 15
+    },
+    {
+      "on": "cam_play_op",
+      "action": "chat",
+      "text": "/cam play rec_fixed"
+    },
+    {
+      "action": "wait",
+      "seconds": 2
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute store result score cam_play_target crx_fixed run data get entity cam_play_target Pos[0]"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute store result score cam_play_target cry_fixed run data get entity cam_play_target Pos[1]"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target cry_fixed matches ..-61 run say CAMERA_RECOVERY_PROBE fixed-y=below-minus61"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target cry_fixed matches -60 run say CAMERA_RECOVERY_PROBE fixed-y=minus60-baseline"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target cry_fixed matches -59..-57 run say CAMERA_RECOVERY_PROBE fixed-y=minus58-preset"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target cry_fixed matches -56..-40 run say CAMERA_RECOVERY_PROBE fixed-y=above-minus56"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target cry_fixed matches -39.. run say CAMERA_RECOVERY_PROBE fixed-y=far-above"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute unless score cam_play_target cry_base = cam_play_target cry_fixed run say CAMERA_RECOVERY_CHECK preset-fixed=height-changed"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target crx_fixed matches ..0 run say CAMERA_RECOVERY_PROBE fixed-x=not-moved-left"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target crx_fixed matches 6..7 run say CAMERA_RECOVERY_PROBE fixed-x=6-to-7"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target crx_fixed matches 10.. run say CAMERA_RECOVERY_PROBE fixed-x=at-or-above-baseline"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target crx_fixed matches 7..9 run say CAMERA_RECOVERY_CHECK preset-fixed=camera-x-8"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_CHECK preset-fixed=camera-x-8",
+      "timeout": 10
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target cry_fixed matches -59..-57 run say CAMERA_RECOVERY_CHECK preset-fixed=camera-y-minus58"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_CHECK preset-fixed=camera-y-minus58",
+      "timeout": 10
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_CHECK preset-fixed=height-changed",
+      "timeout": 10
+    },
+    {
+      "on": "cam_play_target",
+      "action": "screenshot",
+      "name": "target-fixed-preset-playing"
+    },
+    {
+      "on": "cam_play_op",
+      "action": "chat",
+      "text": "/cam play rec_slider"
+    },
+    {
+      "action": "wait",
+      "seconds": 2
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute store result score cam_play_target crx_slider run data get entity cam_play_target Pos[0]"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target crx_slider matches -5..5 run say CAMERA_RECOVERY_CHECK preset-slider=inside-path"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_CHECK preset-slider=inside-path",
+      "timeout": 10
+    },
+    {
+      "on": "cam_play_target",
+      "action": "screenshot",
+      "name": "target-slider-playing"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "kick cam_play_op operator-disconnect-after-preset-playback"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_QUIT_LOOKUP.*operatorSession=[0-9a-fA-F]{8}-",
+      "timeout": 15
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_RELEASE_DISPATCH.*reason=operator-quit.*dispatched=true",
+      "timeout": 15
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_VERIFY.*reason=operator-quit.*match=true",
+      "timeout": 15
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_RESTORED.*reason=operator-quit",
+      "timeout": 15
+    },
+    {
+      "on": "cam_play_target",
+      "action": "wait_for_log",
+      "pattern": "(?i)camera recovery restored your original player state",
+      "timeout": 15
+    },
+    {
+      "action": "wait",
+      "seconds": 2
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute store result score cam_play_target crg_now run data get entity cam_play_target playerGameType"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target crg_base = cam_play_target crg_now run say CAMERA_RECOVERY_CHECK preset-gamemode=matches-baseline"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_CHECK preset-gamemode=matches-baseline",
+      "timeout": 10
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute store result score cam_play_target crx_restored run data get entity cam_play_target Pos[0]"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target crx_restored matches ..9 run say CAMERA_RECOVERY_PROBE restored-x=still-left"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target crx_restored matches 11.. run say CAMERA_RECOVERY_PROBE restored-x=right-of-baseline"
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if score cam_play_target crx_base = cam_play_target crx_restored run say CAMERA_RECOVERY_CHECK preset-pos-x=matches-baseline"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_CHECK preset-pos-x=matches-baseline",
+      "timeout": 10
+    },
+    {
+      "on": "server",
+      "action": "command",
+      "command": "execute if data entity cam_play_target Inventory[{id:\"minecraft:diamond\",count:3}] run say CAMERA_RECOVERY_CHECK preset-inventory=diamond-3"
+    },
+    {
+      "on": "server",
+      "action": "wait_for_log",
+      "pattern": "CAMERA_RECOVERY_CHECK preset-inventory=diamond-3",
+      "timeout": 10
+    },
+    {
+      "on": "cam_play_target",
+      "action": "screenshot",
+      "name": "target-restored-after-preset-session"
+    }
+  ]
+}

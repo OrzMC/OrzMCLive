@@ -1,0 +1,631 @@
+name: Camera Recovery Adapter CI
+
+on:
+  pull_request:
+    paths:
+      - 'plugin/permission-fixture/**'
+      - 'plugin/camera-bridge/**'
+      - 'game-test/scenarios/camera-recovery-*.json'
+      - 'game-test/fixtures/recovery-config/**'
+      - 'game-test/fixtures/permission-fixture/**'
+      - 'game-test/fixtures/cameraoperator/**'
+      - '.github/workflows/camera-recovery-adapter.yml'
+  push:
+    branches:
+      - feat/cameraoperator-recovery-adapter
+    paths:
+      - 'plugin/permission-fixture/**'
+      - 'plugin/camera-bridge/**'
+      - 'game-test/scenarios/camera-recovery-*.json'
+      - '.github/workflows/camera-recovery-adapter.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-unit-tests:
+    name: Compile, ledger regression tests and package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Configure a Maven Central mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.m2"
+          cat > "$HOME/.m2/settings.xml" <<'XML'
+          <settings>
+            <mirrors>
+              <!-- Runner egress IPs hit HTTP 429 on repo.maven.apache.org regularly. -->
+              <mirror>
+                <id>google-maven-central</id>
+                <name>Google Maven Central mirror</name>
+                <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+                <mirrorOf>central</mirrorOf>
+              </mirror>
+            </mirrors>
+          </settings>
+          XML
+          echo "mirror configured: $HOME/.m2/settings.xml"
+
+      - name: Verify CameraOperator fixture checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR="game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar"
+          test -s "$JAR"
+          echo "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f  $JAR" | sha256sum --check
+
+      - name: Compile and run ledger regression tests
+        working-directory: plugin/camera-bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          MVN_ARGS="--batch-mode --no-transfer-progress clean verify -Dmaven.wagon.http.retryHandler.count=5 -Daether.connector.http.retryHandler.count=5"
+          if ! mvn $MVN_ARGS; then
+            echo "::warning::first adapter build failed (likely Maven Central rate limit); retrying once"
+            sleep 30
+            mvn $MVN_ARGS
+          fi
+
+      - name: Build the test-only permission fixture
+        working-directory: plugin/permission-fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          MVN_ARGS="--batch-mode --no-transfer-progress clean package -Dmaven.wagon.http.retryHandler.count=5 -Daether.connector.http.retryHandler.count=5"
+          if ! mvn $MVN_ARGS; then
+            echo "::warning::first fixture build failed (likely Maven Central rate limit); retrying once"
+            sleep 30
+            mvn $MVN_ARGS
+          fi
+
+      - name: Record unit test evidence
+        if: always()
+        working-directory: plugin/camera-bridge
+        run: |
+          set -euo pipefail
+          {
+            echo "## Camera recovery adapter — build and unit tests"
+            echo
+            echo "- Java: 25 (Temurin)"
+            echo "- Paper API: 26.2.build.129-stable"
+            for report in target/surefire-reports/*.txt; do
+              [ -f "$report" ] || continue
+              echo "- $(basename "$report" .txt): $(grep -E 'Tests run' "$report" | head -1)"
+            done
+            echo "- Offline scope: ledger YAML round-trip and operator/target lookup only; no server is started"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish adapter jar for the Paper jobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: orzmc-camera-recovery-plugin
+          path: plugin/camera-bridge/target/OrzMCCameraRecovery.jar
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Publish the permission fixture jar for the least-privilege job
+        uses: actions/upload-artifact@v4
+        with:
+          name: orzmc-permission-fixture-plugin
+          path: plugin/permission-fixture/target/OrzMCPermissionFixture.jar
+          if-no-files-found: error
+          retention-days: 7
+
+  paper-restart-recovery:
+    name: Paper 26.2 restart recovery (durable ledger across server processes)
+    needs: build-and-unit-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Download adapter jar
+        uses: actions/download-artifact@v4
+        with:
+          name: orzmc-camera-recovery-plugin
+          path: plugin/camera-bridge/target
+
+      - name: Verify CameraOperator fixture checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR="game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar"
+          test -s "$JAR"
+          echo "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f  $JAR" | sha256sum --check
+
+      - name: Assemble isolated plugin directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s plugin/camera-bridge/target/OrzMCCameraRecovery.jar
+          mkdir -p "$RUNNER_TEMP/camera-recovery-plugins"
+          cp game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar "$RUNNER_TEMP/camera-recovery-plugins/"
+          cp plugin/camera-bridge/target/OrzMCCameraRecovery.jar "$RUNNER_TEMP/camera-recovery-plugins/"
+
+      - name: Seed a pending session on the first isolated server
+        id: seed
+        uses: morinoparty/fukurou@d2834e454bd6541db83bb646465f3ef565b0675c
+        with:
+          accept-eula: "true"
+          minecraft-version: "26.2"
+          paper-channel: stable
+          java-version: "25"
+          scenario-file: game-test/scenarios/camera-recovery-restart-seed.json
+          plugins-dir: ${{ runner.temp }}/camera-recovery-plugins
+          plugins: |
+            CameraOperator-Spigot-2.1.1.jar
+            OrzMCCameraRecovery.jar
+          work-dir: ${{ runner.temp }}/fukurou-work-seed
+          out-dir: ${{ runner.temp }}/fukurou-out-seed
+          artifact-name: orzmc-camera-recovery-restart-seed-paper-26.2
+          retention-days: 7
+
+      - name: Extract the durable session ledger from the stopped server
+        shell: bash
+        run: |
+          set -euo pipefail
+          LEDGER=$(find "$RUNNER_TEMP/fukurou-work-seed" -path '*plugins/OrzMCCameraRecovery/sessions.yml' -type f | head -1)
+          test -n "$LEDGER"
+          ls -la "$(dirname "$LEDGER")"
+          mkdir -p "$RUNNER_TEMP/restart-ledger/plugins/OrzMCCameraRecovery"
+          cp "$LEDGER" "$RUNNER_TEMP/restart-ledger/plugins/OrzMCCameraRecovery/sessions.yml"
+          echo "ledger: $LEDGER"
+          echo '--- persisted ledger (item blobs truncated) ---'
+          sed -E 's/(inventory|armor|offhand): .{16}.*/\1: <base64 truncated>/' "$LEDGER"
+          grep -q 'phase: RECOVERY_PENDING' "$LEDGER"
+          grep -q 'operator:' "$LEDGER"
+          grep -q 'target:' "$LEDGER"
+
+      - name: Recover after a cold server start using the persisted ledger
+        id: recover
+        uses: morinoparty/fukurou@d2834e454bd6541db83bb646465f3ef565b0675c
+        with:
+          accept-eula: "true"
+          minecraft-version: "26.2"
+          paper-channel: stable
+          java-version: "25"
+          scenario-file: game-test/scenarios/camera-recovery-restart-recover.json
+          plugins-dir: ${{ runner.temp }}/camera-recovery-plugins
+          plugins: |
+            CameraOperator-Spigot-2.1.1.jar
+            OrzMCCameraRecovery.jar
+          server-files: ${{ runner.temp }}/restart-ledger
+          work-dir: ${{ runner.temp }}/fukurou-work-recover
+          out-dir: ${{ runner.temp }}/fukurou-out-recover
+          artifact-name: orzmc-camera-recovery-restart-recover-paper-26.2
+          retention-days: 7
+
+      - name: Record restart recovery summary
+        if: always()
+        env:
+          SEED_RESULT: ${{ steps.seed.outputs.result }}
+          SEED_SUMMARY: ${{ steps.seed.outputs.tests-summary }}
+          RECOVER_RESULT: ${{ steps.recover.outputs.result }}
+          RECOVER_SUMMARY: ${{ steps.recover.outputs.tests-summary }}
+        run: |
+          {
+            echo "## Camera recovery adapter — restart recovery"
+            echo
+            echo "- Paper: 26.2 stable / Java 25"
+            echo "- Seed run: ${SEED_RESULT:-unavailable} ${SEED_SUMMARY:-}"
+            echo "- Recover run: ${RECOVER_RESULT:-unavailable} ${RECOVER_SUMMARY:-}"
+            echo "- Ledger carried between two isolated server processes; the world is regenerated"
+            echo "- Environment: ephemeral GitHub-hosted Paper servers; no production connection"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # fukurou's wait_for_log only scans the window from the test start, while the cold-start ledger load
+      # and the target-rejoin restore happen during join. These are asserted from the uploaded server log.
+      - name: Assert cold-start ledger load and rejoin restore in the server log
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/fukurou-out-recover/logs/sessions/0/server.log"
+          test -s "$LOG"
+          grep -E 'CAMERA_RECOVERY_(LEDGER_READY|RESTORED|VERIFY|LEDGER_SAVED)|interrupted sessions queued' "$LOG" | sed 's/^/  /'
+          check() {
+            if ! grep -qE "$1" "$LOG"; then
+              echo "::error::server log missing: $2"
+              exit 1
+            fi
+          }
+          check 'CAMERA_RECOVERY_LEDGER_READY.*exists=true sessions=1 degraded=false' 'cold-start ledger load with one session'
+          check 'interrupted sessions queued for recovery: 1' 'interrupted session queued after restart'
+          check 'CAMERA_RECOVERY_VERIFY.*reason=target-rejoin.*match=true gameMode=CREATIVE.*mismatch=none' 'target-rejoin restore passed state verification'
+          check 'CAMERA_RECOVERY_RESTORED.*reason=target-rejoin' 'target-rejoin restore completed'
+          check 'CAMERA_RECOVERY_LEDGER_SAVED.*phase=RESTORED' 'session reached the terminal RESTORED phase'
+
+  paper-least-privilege:
+    name: Paper 26.2 least privilege (non-OP operator with explicit permissions)
+    needs: build-and-unit-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Download adapter jar
+        uses: actions/download-artifact@v4
+        with:
+          name: orzmc-camera-recovery-plugin
+          path: plugin/camera-bridge/target
+
+      - name: Download the test-only permission fixture
+        uses: actions/download-artifact@v4
+        with:
+          name: orzmc-permission-fixture-plugin
+          path: plugin/permission-fixture/target
+
+      - name: Verify CameraOperator fixture checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR="game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar"
+          test -s "$JAR"
+          echo "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f  $JAR" | sha256sum --check
+
+      - name: Assemble isolated plugin directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s plugin/camera-bridge/target/OrzMCCameraRecovery.jar
+          test -s plugin/permission-fixture/target/OrzMCPermissionFixture.jar
+          mkdir -p "$RUNNER_TEMP/camera-permission-plugins"
+          cp game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar "$RUNNER_TEMP/camera-permission-plugins/"
+          cp plugin/camera-bridge/target/OrzMCCameraRecovery.jar "$RUNNER_TEMP/camera-permission-plugins/"
+          cp plugin/permission-fixture/target/OrzMCPermissionFixture.jar "$RUNNER_TEMP/camera-permission-plugins/"
+
+      - name: Run isolated Paper 26.2 least-privilege scenario
+        id: fukurou
+        uses: morinoparty/fukurou@d2834e454bd6541db83bb646465f3ef565b0675c
+        with:
+          accept-eula: "true"
+          minecraft-version: "26.2"
+          paper-channel: stable
+          java-version: "25"
+          scenario-file: game-test/scenarios/camera-recovery-least-privilege.json
+          plugins-dir: ${{ runner.temp }}/camera-permission-plugins
+          plugins: |
+            CameraOperator-Spigot-2.1.1.jar
+            OrzMCCameraRecovery.jar
+            OrzMCPermissionFixture.jar
+          server-files: game-test/fixtures/permission-fixture
+          artifact-name: orzmc-camera-recovery-least-privilege-paper-26.2
+          retention-days: 7
+
+      - name: Assert no player in this job was an operator
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/fukurou-out/logs/sessions/0/server.log"
+          test -s "$LOG"
+          grep -E 'PERMISSION_FIXTURE_(GRANTED|NO_GRANT)' "$LOG" | sed 's/^/  /'
+          if grep -qE 'Made .* a server operator' "$LOG"; then
+            echo "::error::a player was opped in the least-privilege job"
+            exit 1
+          fi
+          grep -qE 'PERMISSION_FIXTURE_GRANTED player=cam_perm_op op=false .*cameraoperator\.admin=true orzmc\.camera\.manage=true' "$LOG"
+          grep -qE 'PERMISSION_FIXTURE_NO_GRANT player=cam_intruder' "$LOG"
+
+      - name: Record least-privilege summary
+        if: always()
+        env:
+          RESULT: ${{ steps.fukurou.outputs.result }}
+          SUMMARY: ${{ steps.fukurou.outputs.tests-summary }}
+          ARTIFACT: ${{ steps.fukurou.outputs.artifact-name }}
+        run: |
+          {
+            echo "## Camera recovery adapter — least privilege"
+            echo
+            echo "- Paper: 26.2 stable / Java 25"
+            echo "- Players: all three are non-OP; cam_perm_op holds only cameraoperator.admin and orzmc.camera.manage"
+            echo "- Result: ${RESULT:-unavailable}"
+            echo "- Tests: ${SUMMARY:-unavailable}"
+            echo "- Artifact: ${ARTIFACT:-unavailable}"
+            echo "- Environment: ephemeral GitHub-hosted Paper server; no production connection"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  paper-privacy:
+    name: Paper 26.2 privacy opt-out (assignment blocked, active session ended)
+    needs: build-and-unit-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Download adapter jar
+        uses: actions/download-artifact@v4
+        with:
+          name: orzmc-camera-recovery-plugin
+          path: plugin/camera-bridge/target
+
+      - name: Verify CameraOperator fixture checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR="game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar"
+          test -s "$JAR"
+          echo "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f  $JAR" | sha256sum --check
+
+      - name: Assemble isolated plugin directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s plugin/camera-bridge/target/OrzMCCameraRecovery.jar
+          mkdir -p "$RUNNER_TEMP/camera-privacy-plugins"
+          cp game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar "$RUNNER_TEMP/camera-privacy-plugins/"
+          cp plugin/camera-bridge/target/OrzMCCameraRecovery.jar "$RUNNER_TEMP/camera-privacy-plugins/"
+
+      - name: Run isolated Paper 26.2 privacy scenario
+        id: fukurou
+        uses: morinoparty/fukurou@d2834e454bd6541db83bb646465f3ef565b0675c
+        with:
+          accept-eula: "true"
+          minecraft-version: "26.2"
+          paper-channel: stable
+          java-version: "25"
+          scenario-file: game-test/scenarios/camera-recovery-privacy-optout.json
+          plugins-dir: ${{ runner.temp }}/camera-privacy-plugins
+          plugins: |
+            CameraOperator-Spigot-2.1.1.jar
+            OrzMCCameraRecovery.jar
+          server-files: game-test/fixtures/recovery-config
+          artifact-name: orzmc-camera-recovery-privacy-optout-paper-26.2
+          retention-days: 7
+
+      - name: Record privacy summary
+        if: always()
+        env:
+          RESULT: ${{ steps.fukurou.outputs.result }}
+          SUMMARY: ${{ steps.fukurou.outputs.tests-summary }}
+          ARTIFACT: ${{ steps.fukurou.outputs.artifact-name }}
+        run: |
+          {
+            echo "## Camera recovery adapter — privacy opt-out"
+            echo
+            echo "- Paper: 26.2 stable / Java 25"
+            echo "- Administrator list injected through server-files (config.yml)"
+            echo "- Result: ${RESULT:-unavailable}"
+            echo "- Tests: ${SUMMARY:-unavailable}"
+            echo "- Artifact: ${ARTIFACT:-unavailable}"
+            echo "- Environment: ephemeral GitHub-hosted Paper server; no production connection"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  paper-privacy-persist:
+    name: Paper 26.2 privacy opt-out across a cold server start
+    needs: build-and-unit-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Download adapter jar
+        uses: actions/download-artifact@v4
+        with:
+          name: orzmc-camera-recovery-plugin
+          path: plugin/camera-bridge/target
+
+      - name: Verify CameraOperator fixture checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR="game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar"
+          test -s "$JAR"
+          echo "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f  $JAR" | sha256sum --check
+
+      - name: Assemble isolated plugin directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s plugin/camera-bridge/target/OrzMCCameraRecovery.jar
+          mkdir -p "$RUNNER_TEMP/camera-optout-plugins"
+          cp game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar "$RUNNER_TEMP/camera-optout-plugins/"
+          cp plugin/camera-bridge/target/OrzMCCameraRecovery.jar "$RUNNER_TEMP/camera-optout-plugins/"
+
+      - name: Seed an opt-out on the first isolated server
+        id: seed
+        uses: morinoparty/fukurou@d2834e454bd6541db83bb646465f3ef565b0675c
+        with:
+          accept-eula: "true"
+          minecraft-version: "26.2"
+          paper-channel: stable
+          java-version: "25"
+          scenario-file: game-test/scenarios/camera-recovery-optout-seed.json
+          plugins-dir: ${{ runner.temp }}/camera-optout-plugins
+          plugins: |
+            CameraOperator-Spigot-2.1.1.jar
+            OrzMCCameraRecovery.jar
+          work-dir: ${{ runner.temp }}/fukurou-work-optout-seed
+          out-dir: ${{ runner.temp }}/fukurou-out-optout-seed
+          artifact-name: orzmc-camera-recovery-optout-seed-paper-26.2
+          retention-days: 7
+
+      - name: Extract the persisted opt-out state
+        shell: bash
+        run: |
+          set -euo pipefail
+          STATE=$(find "$RUNNER_TEMP/fukurou-work-optout-seed" -path '*plugins/OrzMCCameraRecovery/optout.yml' -type f | head -1)
+          test -n "$STATE"
+          mkdir -p "$RUNNER_TEMP/optout-state/plugins/OrzMCCameraRecovery"
+          cp "$STATE" "$RUNNER_TEMP/optout-state/plugins/OrzMCCameraRecovery/optout.yml"
+          echo '--- persisted opt-out state ---'
+          cat "$STATE"
+          grep -q 'optedOut:' "$STATE"
+          grep -q 'by: self' "$STATE"
+
+      - name: Recover after a cold server start using the persisted opt-out state
+        id: persist
+        uses: morinoparty/fukurou@d2834e454bd6541db83bb646465f3ef565b0675c
+        with:
+          accept-eula: "true"
+          minecraft-version: "26.2"
+          paper-channel: stable
+          java-version: "25"
+          scenario-file: game-test/scenarios/camera-recovery-optout-persist.json
+          plugins-dir: ${{ runner.temp }}/camera-optout-plugins
+          plugins: |
+            CameraOperator-Spigot-2.1.1.jar
+            OrzMCCameraRecovery.jar
+          server-files: ${{ runner.temp }}/optout-state
+          work-dir: ${{ runner.temp }}/fukurou-work-optout-persist
+          out-dir: ${{ runner.temp }}/fukurou-out-optout-persist
+          artifact-name: orzmc-camera-recovery-optout-persist-paper-26.2
+          retention-days: 7
+
+      - name: Assert the cold start loaded the persisted opt-out row
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/fukurou-out-optout-persist/logs/sessions/0/server.log"
+          test -s "$LOG"
+          grep -E 'CAMERA_RECOVERY_OPTOUT_(READY|CHANGED)' "$LOG" | sed 's/^/  /'
+          grep -qE 'CAMERA_RECOVERY_OPTOUT_READY .*selfRows=1' "$LOG"
+
+      - name: Record opt-out persistence summary
+        if: always()
+        env:
+          SEED_RESULT: ${{ steps.seed.outputs.result }}
+          PERSIST_RESULT: ${{ steps.persist.outputs.result }}
+          PERSIST_SUMMARY: ${{ steps.persist.outputs.tests-summary }}
+        run: |
+          {
+            echo "## Camera recovery adapter — opt-out persistence"
+            echo
+            echo "- Paper: 26.2 stable / Java 25"
+            echo "- Seed run: ${SEED_RESULT:-unavailable}"
+            echo "- Persist run: ${PERSIST_RESULT:-unavailable} ${PERSIST_SUMMARY:-}"
+            echo "- The opt-out row is carried between two isolated server processes through server-files"
+            echo "- Environment: ephemeral GitHub-hosted Paper servers; no production connection"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  paper-regression:
+    name: Paper 26.2 ${{ matrix.scenario }}
+    needs: build-and-unit-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario:
+          - camera-recovery-operator-disconnect
+          - camera-recovery-operator-clear
+          - camera-recovery-target-offline
+          - camera-recovery-preset-playback
+          - camera-recovery-target-respawn
+          - camera-recovery-cross-dimension
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Download adapter jar
+        uses: actions/download-artifact@v4
+        with:
+          name: orzmc-camera-recovery-plugin
+          path: plugin/camera-bridge/target
+
+      - name: Verify CameraOperator fixture checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR="game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar"
+          test -s "$JAR"
+          echo "891d6334b2366a70a8e3fb9144c3682f80a6fccd931d26b1fa2778100009577f  $JAR" | sha256sum --check
+
+      - name: Assemble isolated plugin directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s plugin/camera-bridge/target/OrzMCCameraRecovery.jar
+          mkdir -p "$RUNNER_TEMP/camera-recovery-plugins"
+          cp game-test/fixtures/cameraoperator/CameraOperator-Spigot-2.1.1.jar "$RUNNER_TEMP/camera-recovery-plugins/"
+          cp plugin/camera-bridge/target/OrzMCCameraRecovery.jar "$RUNNER_TEMP/camera-recovery-plugins/"
+
+      - name: Run isolated Paper 26.2 scenario
+        id: fukurou
+        uses: morinoparty/fukurou@d2834e454bd6541db83bb646465f3ef565b0675c
+        with:
+          accept-eula: "true"
+          minecraft-version: "26.2"
+          paper-channel: stable
+          java-version: "25"
+          scenario-file: game-test/scenarios/${{ matrix.scenario }}.json
+          plugins-dir: ${{ runner.temp }}/camera-recovery-plugins
+          plugins: |
+            CameraOperator-Spigot-2.1.1.jar
+            OrzMCCameraRecovery.jar
+          artifact-name: orzmc-${{ matrix.scenario }}-paper-26.2
+          retention-days: 7
+
+      - name: Record recovery test summary
+        if: always()
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+          RESULT: ${{ steps.fukurou.outputs.result }}
+          SUMMARY: ${{ steps.fukurou.outputs.tests-summary }}
+          FAILED: ${{ steps.fukurou.outputs.failed-tests }}
+          ARTIFACT: ${{ steps.fukurou.outputs.artifact-name }}
+        run: |
+          {
+            echo "## Camera recovery adapter — $SCENARIO"
+            echo
+            echo "- Paper: 26.2 stable / Java 25"
+            echo "- CameraOperator: 2.1.1 (checksum verified)"
+            echo "- Scenario: game-test/scenarios/$SCENARIO.json"
+            case "$SCENARIO" in
+              *repro*) echo "- Semantics: PASS means the known defect is reproduced, not that recovery works" ;;
+            esac
+            echo "- Result: ${RESULT:-unavailable}"
+            echo "- Tests: ${SUMMARY:-unavailable}"
+            echo "- Failed: ${FAILED:-none}"
+            echo "- Artifact: ${ARTIFACT:-unavailable}"
+            echo "- Environment: ephemeral GitHub-hosted Paper server; no production connection"
+          } >> "$GITHUB_STEP_SUMMARY"

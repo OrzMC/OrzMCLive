@@ -14,7 +14,13 @@
 
 ## 已建立的提案
 - [ADR-0001：摄像机技术路线优先验证顺序](0001-camera-route-priority.md) — PROPOSED，先验证 Paper 插件候选，再决定是否引入 Fabric 客户端模组。
-- [ADR-0002：控制平面消息与租约安全契约](0002-control-plane-contract.md) — PROPOSED，Backend 统一仲裁、能力白名单、命令幂等与租约代次。\n- [ADR-0003：CameraOperator 操作者断线恢复适配方案](0003-cameraoperator-disconnect-recovery.md) — PROPOSED，建议通过自有 Paper 适配层管理 camera-player 会话和幂等恢复；未授权实现。
+- [ADR-0002：控制平面消息与租约安全契约](0002-control-plane-contract.md) — PROPOSED，Backend 统一仲裁、能力白名单、命令幂等与租约代次。\n- [ADR-0003：CameraOperator 操作者断线恢复适配方案](0003-cameraoperator-disconnect-recovery.md) — ACCEPTED；已实现隔离恢复适配器，P0 生命周期回归通过（PR #4 Draft），生产部署未批准。
+- [ADR-0004：摄像机目标隐私退出与排除名单](0004-camera-privacy-optout.md) — ACCEPTED；已实现配置名单 + 自助命令，含跨进程持久化验证（Run #47999717586）。
+- [ADR-0005：直播链路健康分层与 P1 验收门槛](0005-streaming-health-and-acceptance.md) — ACCEPTED（A1–A4 批准、D1–D7 采纳；平台改为 YouTube 单平台、D3 Bilibili 冻结）。
+- [ADR-0006：直播采集与推流实现路线（是否保留 OBS）](0006-capture-and-push-route.md) — PROPOSED，推荐 ffmpeg 直采直推替代 OBS，待确认直播机 OS、码率与平台层信号来源。
+- [ADR-0007：Java 客户端内嵌推流 mod 调研](0007-client-side-streaming-mod-survey.md) — ACCEPTED，结论：无成熟免费现成 mod，保持 ffmpeg 路线（附可复核的 API 调研数据）。
+- [ADR-0008：直播运行载体选择](0008-broadcast-host-options.md) — PROPOSED，结论：托管 runner 仅用于验证（已验证），生产建议受控机器；self-hosted 需限制触发方式。
+- [ADR-0009：多部署凭证策略与直播机载体边界](0009-credentials-and-host-boundaries.md) — ACCEPTED；受控机器 + BYO 凭证，配置指南见 `docs/operations/byo-oauth-setup.md`。
 
 ## ADR 模板
 创建 `NNNN-short-title.md`：

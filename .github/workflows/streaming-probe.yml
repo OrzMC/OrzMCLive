@@ -1,0 +1,118 @@
+name: Streaming Probe CI
+
+on:
+  pull_request:
+    paths:
+      - 'streaming/**'
+      - '.github/workflows/streaming-probe.yml'
+  push:
+    branches:
+      - feat/cameraoperator-recovery-adapter
+    paths:
+      - 'streaming/**'
+      - '.github/workflows/streaming-probe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe-tests:
+    name: Offline protocol, judgement and lab tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Ensure ffmpeg is available for the viewer integration tests
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg > /dev/null || ! command -v ffprobe > /dev/null; then
+            echo "installing ffmpeg"
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+
+      - name: Show toolchain
+        run: |
+          node --version
+          ffmpeg -version | head -1
+          ffprobe -version | head -1
+
+      - name: Syntax check all sources
+        working-directory: streaming
+        run: |
+          set -euo pipefail
+          files=$(find . \( -name '*.js' -o -name '*.mjs' \) -not -path '*/node_modules/*' | sort)
+          for file in $files; do
+            node --check "$file"
+          done
+          echo "checked $(echo "$files" | wc -l) files"
+
+      - name: Run probe tests
+        working-directory: streaming/probe
+        timeout-minutes: 3
+        run: node --test --test-timeout=60000
+
+      - name: Run loopback lab tests
+        working-directory: streaming/lab
+        timeout-minutes: 3
+        run: node --test --test-timeout=60000
+
+      - name: Run viewer tests
+        working-directory: streaming/viewer
+        timeout-minutes: 3
+        run: node --test --test-timeout=60000
+
+      - name: Run broadcast tests
+        working-directory: streaming/broadcast
+        timeout-minutes: 3
+        run: node --test --test-timeout=60000
+
+      - name: Run host runner tests
+        working-directory: streaming/host
+        timeout-minutes: 3
+        run: node --test --test-timeout=60000
+
+      - name: Smoke the probe CLI
+        working-directory: streaming/probe
+        run: |
+          set -euo pipefail
+          node src/cli.js --help
+          if node src/cli.js --unknown-flag > /dev/null 2>&1; then
+            echo "::error::probe CLI accepted an unknown flag"
+            exit 1
+          fi
+
+      - name: Smoke the viewer CLI
+        working-directory: streaming/viewer
+        run: |
+          set -euo pipefail
+          node src/cli.js --help
+          if node src/cli.js > /dev/null 2>&1; then
+            echo "::error::viewer CLI accepted a run without --url"
+            exit 1
+          fi
+
+      - name: Record summary
+        if: always()
+        run: |
+          {
+            echo "## Streaming probes (L2 / L3 skeleton)"
+            echo
+            echo "- Node.js 24, no third-party dependencies"
+            echo "- Offline: obs-websocket protocol tests run against a local mock server"
+            echo "- Lab: CLI end-to-end scenarios (ok / not-streaming / bytes-stalled / unreachable / bad flag)"
+            echo "- Viewer: redaction, ffprobe/ffmpeg parsing and a locally generated clip probed end to end"
+            echo "- Broadcast: ffmpeg argv building, progress parsing, dry-run key redaction (no push)"
+            echo "- Host: client/broadcast coupling and restart policy (children are stubbed, nothing is spawned)"
+            echo "- ffmpeg is installed in the job so the viewer integration tests run instead of skipping"
+            echo "- No OBS install, no streaming credentials, no external platform calls"
+            echo "- Manual OBS/ffmpeg loopback verification: streaming/README.md section 6"
+          } >> "$GITHUB_STEP_SUMMARY"
