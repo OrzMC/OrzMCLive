@@ -395,3 +395,23 @@ $env:BROADCAST_ARGS = '--supervise --capture window --title "Minecraft*" --fps 6
 - 有独显（NVENC）→ `--encoder nvenc`，CPU 占用接近 0，1080p60 稳定；
 - 只有 CPU → `--fps 30 --bitrate 6000k`（x264 faster 在 i7-9750H 上 30fps 无压力）；
 - 无采集设备 → 自动补静音音轨（仍需 `--ingest-proto rtmp` 或固定直播码）。
+
+---
+
+## 附录 C：待办与已推迟事项（2026-12-12）
+
+| 事项 | 状态 | 说明 |
+|---|---|---|
+| 凭证轮换 | **已推迟（用户决定）** | OAuth 的 `clientId`/`refreshToken` 曾在本机终端输出中出现过。用户要求**等全部工作完成后再统一处理**，不要单独更换。届时二选一：撤销授权后重跑 `authorize-youtube.mjs`，或改为只用固定直播码（清空 `YOUTUBE_*`），因为固定码模式不需要 OAuth |
+| 播放器侧人眼验收 | 待 24 小时 | YouTube 频道今日直播次数用尽，需次日确认 1080p60 实际观感 |
+| L4 长稳 | 待排期 | 受每日直播次数限制，需要设计分片或「一次长开播」方案后再执行 |
+| Linux / macOS 真机 | 待机器 | 目前只有 CI 与文档覆盖 |
+| Bilibili 平台 | 待决策 | ADR-0005 §6：平台层健康信号来源未定 |
+| 无人值守登录（`/login`） | 待设计 | 密码只能来自本机环境变量，不能进仓库/日志 |
+| PR #4 转正 | 待用户决定 | 仍为 Draft、可合并 |
+
+### 不要做的事
+
+- 不要在未获批准前把真实玩家分配给另一个操作者的独立 camera player（生产安全门禁）。
+- 不要把直播码、OAuth token、RCON 密码写入仓库、日志、截图或聊天。
+- 不要为了「看起来更快」把 `-tune zerolatency` 加回来：它会关闭 B 帧和 lookahead，是同码率下发糊的主因。
