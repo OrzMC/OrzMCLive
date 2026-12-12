@@ -124,12 +124,24 @@ function spawnTracked(command, args, label) {
 }
 
 let stopped = false;
-const stop = () => {
+let releaseStop;
+const stopPromise = new Promise((resolvePromise) => { releaseStop = resolvePromise; });
+const stop = (reason = 'signal') => {
+  if (stopped) return;
   stopped = true;
-  log({ event: 'signal', message: 'stopping host runner' });
+  log({ event: 'stopping', message: 'stopping host runner', reason });
+  releaseStop?.(reason);
 };
-process.on('SIGINT', stop);
-process.on('SIGTERM', stop);
+
+// Windows terminates a Node process on SIGTERM instead of raising it, so a scheduled stop is the
+// reliable way to shut down gracefully (used by tests and by timed broadcasts).
+const maxRuntimeMs = Number(process.env.HOST_MAX_RUNTIME_MS ?? 0);
+if (Number.isFinite(maxRuntimeMs) && maxRuntimeMs > 0) {
+  log({ event: 'max-runtime-scheduled', ms: maxRuntimeMs });
+  setTimeout(() => stop('max-runtime'), maxRuntimeMs);
+}
+process.on('SIGINT', () => stop('SIGINT'));
+process.on('SIGTERM', () => stop('SIGTERM'));
 
 const clientArgs = splitArgs(CLIENT_ARGS_RAW);
 const broadcastArgs = splitArgs(BROADCAST_ARGS_RAW);
@@ -182,6 +194,7 @@ const runner = createHostRunner({
     return spawnTracked(process.execPath, [BROADCAST_CLI, ...args], 'broadcast');
   },
   isStopped: () => stopped,
+  stopPromise,
   onEvent: (event) => log(event),
   options: {
     clientReadyDelayMs: Number(process.env.CLIENT_READY_DELAY_MS ?? 25_000),
