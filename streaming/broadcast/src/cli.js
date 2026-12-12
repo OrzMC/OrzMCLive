@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { buildPushCommand, YOUTUBE_INGEST } from './command.js';
 import { DEFAULT_BROADCAST_THRESHOLDS, evaluateBroadcast, parseProgressBlock } from './progress.js';
 import { DEFAULT_BACKOFF, supervise } from './supervisor.js';
@@ -35,6 +36,7 @@ Options:
   --live-title <title>       Broadcast/stream title (default: derived)
   --delete-after             Delete the stream and broadcast when the run ends
   --skip-preflight           Skip the TCP reachability check to the ingest host
+  --stop-file <path>         Stop gracefully (complete the broadcast) when this file appears
   --out <file>               Append JSONL samples and supervisor events
   --max-runtime <seconds>    Stop the session after N seconds (clean end, code 0)
   --degraded-restart <n>     Restart after N consecutive degraded samples (default 3)
@@ -86,6 +88,7 @@ function parseArgs(argv) {
     else if (arg === '--live-title') options.liveTitle = rest.shift();
     else if (arg === '--delete-after') options.deleteAfter = true;
     else if (arg === '--skip-preflight') options.skipPreflight = true;
+    else if (arg === '--stop-file') options.stopFile = rest.shift();
     else if (arg === '--out') options.out = rest.shift();
     else if (arg === '--max-runtime') options.maxRuntimeSeconds = Number(rest.shift());
     else if (arg === '--degraded-restart') options.degradedRestart = Number(rest.shift());
@@ -202,6 +205,19 @@ async function runLiveMode(options) {
 
   const api = createYouTubeLiveApi(credentials);
   const state = { stopped: false, child: null, attempt: 0 };
+  let stopWatcher = null;
+  if (options.stopFile) {
+    // Windows terminates a child on SIGTERM instead of raising it, so a stop file is the portable
+    // way for the host runner to ask for a graceful shutdown (broadcast completion + health read).
+    stopWatcher = setInterval(() => {
+      try {
+        if (existsSync(options.stopFile)) {
+          state.stopped = true;
+          if (state.child) state.child.kill('SIGTERM');
+        }
+      } catch { /* ignore */ }
+    }, 500);
+  }
   const stop = () => {
     state.stopped = true;
     if (state.child) state.child.kill('SIGTERM');
@@ -235,6 +251,8 @@ async function runLiveMode(options) {
   } catch (error) {
     console.error(String(error?.message ?? error));
     process.exitCode = 3;
+  } finally {
+    if (stopWatcher) clearInterval(stopWatcher);
   }
 }
 

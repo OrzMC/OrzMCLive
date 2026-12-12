@@ -20,6 +20,9 @@
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFile } from 'node:fs/promises';
+import { existsSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { createHostRunner } from '../src/client-runner.js';
@@ -182,6 +185,9 @@ const runner = createHostRunner({
   },
   startBroadcast: () => {
     let args = broadcastArgs;
+    const stopFile = join(tmpdir(), `orzmc-broadcast-stop-${process.pid}`);
+    try { if (existsSync(stopFile)) unlinkSync(stopFile); } catch { /* ignore */ }
+    if (!args.includes('--stop-file')) args = [...args, '--stop-file', stopFile];
     if (hasTitleArg(broadcastArgs)) {
       const detected = detectWindowTitle();
       if (detected) {
@@ -191,7 +197,21 @@ const runner = createHostRunner({
         log({ event: 'capture-title', source: 'configured', title: broadcastArgs[broadcastArgs.indexOf('--title') + 1] ?? null });
       }
     }
-    return spawnTracked(process.execPath, [BROADCAST_CLI, ...args], 'broadcast');
+    const handle = spawnTracked(process.execPath, [BROADCAST_CLI, ...args], 'broadcast');
+    return {
+      exited: handle.exited,
+      stop: async () => {
+        // Ask the broadcast to finish cleanly (complete + health), then fall back to a hard stop.
+        try { writeFileSync(stopFile, 'stop'); } catch { /* ignore */ }
+        const outcome = await Promise.race([
+          handle.exited.then(() => 'exited'),
+          new Promise((resolvePromise) => setTimeout(() => resolvePromise('timeout'), 20_000)),
+        ]);
+        log({ event: 'broadcast-stop', outcome });
+        if (outcome === 'timeout') await handle.stop();
+        try { if (existsSync(stopFile)) unlinkSync(stopFile); } catch { /* ignore */ }
+      },
+    };
   },
   isStopped: () => stopped,
   stopPromise,
