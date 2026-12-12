@@ -668,22 +668,25 @@ HTTPS_PROXY probably points at the wrong port. Retry with:
 
 ## 13. 推流卡住但进程不退出（ffmpeg 的 httpproxy 对 RTMPS 不可靠）
 
-症状： 都成功，但采样里 、、 **完全冻结**，
- 逐渐下降，最终连续 （ + ）触发重启。
+症状：`stream-created` / `bound` 都成功，但采样里 `frames`、`outTimeMs`、`totalSizeBytes`
+**完全冻结**，`fps` 逐渐下降，最终连续 `degraded`（`output-clock-stalled` + `no-frames-captured`）触发重启。
 
-**根因（实测确认）**：当环境里存在  时，ffmpeg 会用  协议推 RTMPS。该路径在
-约 8.6 KB 后断开，日志为：
+**根因（实测确认）**：当环境里存在 `HTTPS_PROXY` 时，ffmpeg 会用 `httpproxy` 协议推 RTMPS。
+该路径在约 8.6 KB 后断开，ffmpeg 日志为：
 
+```
+[httpproxy] Stream ends prematurely at 8666
+[tls] Error in the pull function / The specified session has been invalidated
+```
 
+这看起来像"网络被墙"，实际是 ffmpeg 的代理实现对 RTMPS 不可用：清除代理变量、让流量走系统路由（TUN）后，
+**同一台机器、同一网络、同一 stream key** 可以正常推流（`frame=300 fps=31 speed=1.04x`，退出码 0）。
 
-看起来像网络被墙，实际是 ffmpeg 的代理实现对 RTMPS 不可用；清除代理变量让它走系统路由（TUN）后，
-同一台机器、同一网络、同一 key 可以正常推流（，退出码 0）。
-
-**代码已处理**：推流子进程默认清除 （含小写），API 调用仍走代理。
-如需保留代理变量（例如没有 TUN、只有显式代理的机器），设置 。
+**代码已处理**：推流子进程默认清除 `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY`（含小写形式），
+而 Live API 调用仍然使用代理。若目标机器没有 TUN、只能显式代理，设置 `ORZMC_FFMPEG_KEEP_PROXY=1` 保留原行为。
 
 **排查顺序**：
 
-1.  的 TCP 预检是否通过（）；
-2. 采样里  是否递增；冻结时开  看是否出现 ；
-3. 确认  未被意外设置。
+1. `--live-api` 的 TCP 预检是否通过（`preflight-ok`）；
+2. 采样里 `frames` / `outTimeMs` 是否递增；冻结时用 `-loglevel info` 运行 ffmpeg，看是否出现 `httpproxy`；
+3. 确认 `ORZMC_FFMPEG_KEEP_PROXY` 没有被意外设置。
