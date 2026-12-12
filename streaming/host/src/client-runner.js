@@ -44,6 +44,11 @@ export function createHostRunner({
     }
   };
 
+  // A push that keeps dying immediately (rate-limited API, wrong key) must not be retried every
+  // 5s forever: each attempt costs a stream insert, so back off exponentially up to 5 minutes.
+  let broadcastFailStreak = 0;
+  let broadcastStartedAt = 0;
+
   return {
     async run() {
       try {
@@ -58,6 +63,7 @@ export function createHostRunner({
           if (isStopped()) break;
 
           broadcast = await startBroadcast();
+          broadcastStartedAt = now();
           onEvent({ event: 'broadcast-started', at: now() });
 
           const winner = await Promise.race([
@@ -78,8 +84,14 @@ export function createHostRunner({
             while (clientRestarts.length > 0 && timestamp - clientRestarts[0] > config.restartWindowMs) {
               clientRestarts.shift();
             }
-            onEvent({ event: 'broadcast-restart-scheduled', delayMs: config.broadcastRestartDelayMs, at: timestamp });
-            await sleep(config.broadcastRestartDelayMs);
+            const ranMs = timestamp - broadcastStartedAt;
+            broadcastFailStreak = ranMs >= 60_000 ? 0 : broadcastFailStreak + 1;
+            const backoffMs = Math.min(
+              config.broadcastRestartDelayMs * 2 ** broadcastFailStreak,
+              config.broadcastRestartMaxDelayMs ?? 300_000,
+            );
+            onEvent({ event: 'broadcast-restart-scheduled', delayMs: backoffMs, failStreak: broadcastFailStreak, at: timestamp });
+            await sleep(backoffMs);
             // Keep the client running: the window is still there, only the push ended.
             continue;
           }

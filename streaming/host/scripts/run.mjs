@@ -272,6 +272,7 @@ const runner = createHostRunner({
     clientReadyDelayMs: Number(process.env.CLIENT_READY_DELAY_MS ?? 25_000),
     clientRestartDelayMs: Number(process.env.CLIENT_RESTART_DELAY_MS ?? 15_000),
     broadcastRestartDelayMs: Number(process.env.BROADCAST_RESTART_DELAY_MS ?? 5_000),
+    broadcastRestartMaxDelayMs: Number(process.env.BROADCAST_RESTART_MAX_DELAY_MS ?? 300_000),
     maxClientRestarts: Number(process.env.MAX_CLIENT_RESTARTS ?? 5),
   },
 });

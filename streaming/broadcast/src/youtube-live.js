@@ -170,6 +170,31 @@ export function createYouTubeLiveApi({
       }));
     },
 
+    async listStreams() {
+      // liveStreams.list is what makes orphan cleanup possible: a stream is created before the
+      // broadcast, so a failed broadcast insert leaves a stream nothing will ever bind.
+      const all = [];
+      let pageToken = null;
+      do {
+        const payload = await call('GET', '/liveStreams', {
+          query: {
+            part: 'id,snippet,cdn,status',
+            mine: 'true',
+            maxResults: '50',
+            ...(pageToken ? { pageToken } : {}),
+          },
+        });
+        all.push(...(payload.items ?? []));
+        pageToken = payload.nextPageToken ?? null;
+      } while (pageToken);
+      return all.map((item) => ({
+        id: item.id,
+        title: item.snippet?.title ?? null,
+        streamName: item.cdn?.ingestionInfo?.streamName ?? null,
+        status: item.status?.streamStatus ?? null,
+      }));
+    },
+
     async deleteStream(streamId) {
       await call('DELETE', '/liveStreams', { query: { id: streamId } });
     },

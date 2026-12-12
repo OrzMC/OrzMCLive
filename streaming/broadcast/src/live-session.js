@@ -67,6 +67,14 @@ export async function runLiveSession({
     return { ok: !pushOutcome || pushOutcome.reason !== 'exit', ...session, pushOutcome };
   } catch (error) {
     emit('failed', { message: redactSecrets(String(error?.message ?? error), stream?.ingestUrl) });
+    // A stream created before a failed broadcast insert is unusable and would leak toward the
+    // 100-stream channel limit, so remove it even when deleteAfter is off.
+    if (!broadcast?.id && stream?.id) {
+      try {
+        await api.deleteStream(stream.id);
+        emit('stream-deleted-orphan', { streamId: stream.id });
+      } catch { /* best effort */ }
+    }
     // Best-effort cleanup: complete the broadcast, then remove resources if asked.
     if (broadcast?.id) {
       try { await api.transition(broadcast.id, 'complete'); } catch { /* ignore */ }
