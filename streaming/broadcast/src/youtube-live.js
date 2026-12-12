@@ -100,12 +100,15 @@ export function createYouTubeLiveApi({
       // YouTube accepts the same stream key on the TLS endpoint; prefer it so the key is not
       // sent in clear text. Only rewrite the documented rtmp host.
       const secureAddress = address.replace(/^rtmp:\/\/a\.rtmp\.youtube\.com\/live2$/, 'rtmps://a.rtmps.youtube.com/live2');
+      const rtmpUrl = `rtmp://a.rtmp.youtube.com/live2/${info.streamName}`;
       return {
         id: payload.id,
         title: payload.snippet?.title ?? title,
         ingestionAddress: secureAddress,
         streamName: info.streamName,
         ingestUrl: `${secureAddress}/${info.streamName}`,
+        // Plaintext RTMP on 1935 is the fallback for hosts where a proxy/TUN cannot carry RTMPS.
+        rtmpIngestUrl: rtmpUrl,
         tls: secureAddress !== address,
       };
     },

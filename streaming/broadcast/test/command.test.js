@@ -17,10 +17,12 @@ test('builds a YouTube-compatible H.264/AAC command', () => {
   assert.equal(args.at(-1), ingest);
 });
 
-test('uses -an and no audio encoder when audio is disabled', () => {
+test('feeds a silent anullsrc track when audio is disabled', () => {
   const { args } = buildPushCommand({ capture: { kind: 'lavfi' }, ingestUrl: ingest });
-  assert.ok(args.includes('-an'));
-  assert.ok(!args.includes('-c:a'));
+  const joined = args.join(' ');
+  assert.ok(!args.includes('-an'), '-an would leave the stream video-only');
+  assert.ok(joined.includes('anullsrc=channel_layout=stereo'), 'silent audio source is present');
+  assert.ok(joined.includes('-c:a aac'), 'the silent track is still encoded as AAC');
 });
 
 test('supports window capture with an explicit title on Windows', () => {

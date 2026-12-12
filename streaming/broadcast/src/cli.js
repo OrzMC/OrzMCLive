@@ -37,6 +37,7 @@ Options:
   --delete-after             Delete the stream and broadcast when the run ends
   --skip-preflight           Skip the TCP reachability check to the ingest host
   --stop-file <path>         Stop gracefully (complete the broadcast) when this file appears
+  --ingest-proto <rtmps|rtmp> Ingest protocol: rtmps on 443 (default) or plain RTMP on 1935
   --out <file>               Append JSONL samples and supervisor events
   --max-runtime <seconds>    Stop the session after N seconds (clean end, code 0)
   --degraded-restart <n>     Restart after N consecutive degraded samples (default 3)
@@ -89,6 +90,7 @@ function parseArgs(argv) {
     else if (arg === '--delete-after') options.deleteAfter = true;
     else if (arg === '--skip-preflight') options.skipPreflight = true;
     else if (arg === '--stop-file') options.stopFile = rest.shift();
+    else if (arg === '--ingest-proto') options.ingestProto = rest.shift();
     else if (arg === '--out') options.out = rest.shift();
     else if (arg === '--max-runtime') options.maxRuntimeSeconds = Number(rest.shift());
     else if (arg === '--degraded-restart') options.degradedRestart = Number(rest.shift());
@@ -167,12 +169,14 @@ function liveTitle(options) {
 }
 
 const YOUTUBE_INGEST_HOST = 'a.rtmps.youtube.com';
+const YOUTUBE_RTMP_HOST = 'a.rtmp.youtube.com';
 
 async function runLiveMode(options) {
   if (!options.skipPreflight) {
-    const target = `rtmps://${YOUTUBE_INGEST_HOST}:443`;
-    let host = YOUTUBE_INGEST_HOST;
-    let port = 443;
+    const useRtmp = options.ingestProto === 'rtmp';
+    const target = useRtmp ? `rtmp://${YOUTUBE_RTMP_HOST}:1935` : `rtmps://${YOUTUBE_INGEST_HOST}:443`;
+    let host = useRtmp ? YOUTUBE_RTMP_HOST : YOUTUBE_INGEST_HOST;
+    let port = useRtmp ? 1935 : 443;
     try {
       const parsed = new URL(target);
       host = parsed.hostname;
@@ -245,6 +249,7 @@ async function runLiveMode(options) {
       resolution: options.liveResolution,
       frameRate: options.liveFrameRate,
       deleteAfter: options.deleteAfter,
+      ingestProto: options.ingestProto === 'rtmp' ? 'rtmp' : 'rtmps',
       onEvent: (event) => emitEvent(options, event),
     });
     process.exitCode = result.ok ? 0 : 2;

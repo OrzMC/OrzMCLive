@@ -17,6 +17,7 @@ export async function runLiveSession({
   resolution = '1080p',
   frameRate = '30fps',
   deleteAfter = false,
+  ingestProto = 'rtmps',
   onEvent = () => {},
   now = () => Date.now(),
 }) {
@@ -39,7 +40,8 @@ export async function runLiveSession({
     emit('bound');
 
     // The ingest URL embeds the stream key; never log it directly.
-    const pushOutcome = await push(stream.ingestUrl);
+    const ingestUrl = ingestProto === 'rtmp' ? (stream.rtmpIngestUrl ?? stream.ingestUrl) : stream.ingestUrl;
+    const pushOutcome = await push(ingestUrl);
     emit('push-finished', { reason: pushOutcome?.reason ?? null, code: pushOutcome?.code ?? null });
 
     try {

@@ -28,9 +28,14 @@ export function buildPushCommand({
   const sharedAvf = platform === 'darwin' && capture.kind === 'desktop' && audio?.kind === 'avfoundation';
   args.push(...captureArgs(capture, platform, sharedAvf ? audio : null));
   if (audio && !sharedAvf) args.push(...audioArgs(audio, platform));
-  if (audio) {
-    args.push('-map', '0:v:0', '-map', sharedAvf ? '0:a:0' : '1:a:0');
+  // YouTube does not start a broadcast for a video-only stream: a host without a capture device
+  // (servers, CI, Windows hosts with no loopback) was left ready with healthStatus=noData. Feed an
+  // anullsrc track instead of using -an so the ingest always carries audio.
+  const silentAudio = !audio;
+  if (silentAudio) {
+    args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
   }
+  args.push('-map', '0:v:0', '-map', silentAudio ? '1:a:0' : (sharedAvf ? '0:a:0' : '1:a:0'));
 
   // ---- encoding: YouTube wants H.264 + AAC, keyframe interval <= 4s ----
   args.push(
@@ -46,11 +51,7 @@ export function buildPushCommand({
     '-bufsize', video.bufsize ?? '8000k',
     '-r', String(fps),
   );
-  if (audio) {
-    args.push('-c:a', 'aac', '-b:a', audio.bitrate ?? '128k', '-ar', '48000', '-ac', '2');
-  } else {
-    args.push('-an');
-  }
+  args.push('-c:a', 'aac', '-b:a', audio?.bitrate ?? '128k', '-ar', '48000', '-ac', '2');
 
   // ---- output ----
   args.push('-f', 'flv', '-flvflags', 'no_duration_filesize', ingestUrl);
@@ -60,7 +61,7 @@ export function buildPushCommand({
     summary: {
       capture: describeCapture(capture),
       video: { fps, bitrate: video.bitrate ?? '4000k', keyframeSeconds },
-      audio: audio ? { kind: audio.kind, device: audio.device ?? null, bitrate: audio.bitrate ?? '128k' } : null,
+      audio: audio ? { kind: audio.kind, device: audio.device ?? null, bitrate: audio.bitrate ?? '128k' } : { kind: 'silent' },
       ingest: redactUrl(ingestUrl),
     },
   };
