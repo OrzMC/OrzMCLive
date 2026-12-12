@@ -65,10 +65,8 @@ function parseArgs(argv) {
     else if (arg === '--execute') options.mode = 'execute';
     else if (arg === '--supervise') options.mode = 'supervise';
     else if (arg === '--capture') {
-      const kind = rest.shift();
-      options.capture = { kind };
-      if (kind === 'window') options.capture.title = rest.shift();
-      if (kind === 'file') options.capture.path = rest.shift();
+      // Only set the kind here: consuming the next token would swallow a following --title/--path.
+      options.capture = { kind: rest.shift() };
     } else if (arg === '--title') options.capture.title = rest.shift();
     else if (arg === '--path') options.capture.path = rest.shift();
     else if (arg === '--fps') options.video.fps = Number(rest.shift());
