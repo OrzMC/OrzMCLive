@@ -1,4 +1,4 @@
-# Registers a scheduled task that starts the host runner at boot and keeps it alive.
+﻿# Registers a scheduled task that starts the host runner at boot and keeps it alive.
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File install-task.ps1 -RepoRoot "E:\path\to\OrzMCLive" -EnvFile "E:\path\to\host.env.ps1"
 param(

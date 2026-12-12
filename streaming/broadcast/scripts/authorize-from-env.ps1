@@ -1,4 +1,4 @@
-# Loads host.env.ps1 (client id/secret + proxy) and starts the OAuth helper, so the refresh token
+﻿# Loads host.env.ps1 (client id/secret + proxy) and starts the OAuth helper, so the refresh token
 # never has to be copied between files or chats.
 #
 #   powershell -ExecutionPolicy Bypass -File streaming\broadcast\scripts\authorize-from-env.ps1
@@ -7,7 +7,8 @@
 param(
     [string]$EnvFile = "",
     [switch]$Manual,
-    [switch]$Readonly
+    [switch]$Readonly,
+    [switch]$Check
 )
 
 $ErrorActionPreference = "Stop"
@@ -19,6 +20,18 @@ Write-Host "loading $EnvFile"
 
 if (-not $env:YOUTUBE_CLIENT_ID -or -not $env:YOUTUBE_CLIENT_SECRET) {
     throw "host.env.ps1 缺少 YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET"
+}
+
+if ($Check) {
+    $mask = { param($v) if (-not $v) { "<empty>" } else { "<set>" } }
+    "client_id     : {0} (len {1})" -f (& $mask $env:YOUTUBE_CLIENT_ID), ("" + $env:YOUTUBE_CLIENT_ID).Length
+    "client_secret : {0} (len {1})" -f (& $mask $env:YOUTUBE_CLIENT_SECRET), ("" + $env:YOUTUBE_CLIENT_SECRET).Length
+    "refresh_token : {0} (len {1})" -f (& $mask $env:YOUTUBE_REFRESH_TOKEN), ("" + $env:YOUTUBE_REFRESH_TOKEN).Length
+    $proxyText = $env:HTTPS_PROXY
+    if (-not $proxyText) { $proxyText = $env:https_proxy }
+    if (-not $proxyText) { $proxyText = "<unset>" }
+    "proxy         : {0}" -f $proxyText
+    exit 0
 }
 
 if (-not $env:HTTPS_PROXY -and -not $env:https_proxy) {

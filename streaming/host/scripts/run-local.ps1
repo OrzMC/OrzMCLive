@@ -1,4 +1,4 @@
-# Runs the host from a signed-in desktop session (Session 0 cannot capture the screen).
+﻿# Runs the host from a signed-in desktop session (Session 0 cannot capture the screen).
 # Environment comes from <repo>\host.env.ps1 when present; otherwise the defaults below apply.
 #
 #   powershell -ExecutionPolicy Bypass -File streaming\host\scripts\run-local.ps1
