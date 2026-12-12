@@ -226,4 +226,5 @@ const runner = createHostRunner({
 
 const result = await runner.run();
 log({ event: 'finished', result });
-process.exitCode = result.state === 'stopped' ? 0 : 1;
+// Leave nothing behind: a lingering timer or pipe keeps the process alive after the summary.
+process.exit(result.state === 'stopped' ? 0 : 1);
