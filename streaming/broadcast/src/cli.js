@@ -452,25 +452,41 @@ async function main() {
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 
-  if (options.mode === 'execute') {
-    const outcome = await runPushSession({ options, ingestUrl, attempt: 1, state });
-    process.exitCode = outcome.reason === 'stopped' || outcome.reason === 'ended' ? 0 : (outcome.code === 0 ? 0 : 2);
-    return;
+  // Fixed-key mode needs the same portable stop signal as --live-api: the host runner cannot rely on
+  // SIGTERM reaching the child on Windows, so it writes a stop file. Without this watcher the runner
+  // waited its full 45s grace period and had to hard-kill every shutdown.
+  let stopWatcher = null;
+  if (options.stopFile) {
+    stopWatcher = setInterval(() => {
+      try {
+        if (existsSync(options.stopFile)) stop();
+      } catch { /* ignore */ }
+    }, 500);
   }
 
-  const result = await supervise({
-    runSession: ({ attempt }) => runPushSession({ options, ingestUrl, attempt, state }),
-    backoff: DEFAULT_BACKOFF,
-    maxRestarts: options.maxRestarts,
-    onEvent: (event) => {
-      const record = { type: 'supervisor-event', at: new Date().toISOString(), ...event };
-      console.log(JSON.stringify(record));
-      void writeLine(options.out, record);
-    },
-    isStopped: () => state.stopped,
-  });
+  try {
+    if (options.mode === 'execute') {
+      const outcome = await runPushSession({ options, ingestUrl, attempt: 1, state });
+      process.exitCode = outcome.reason === 'stopped' || outcome.reason === 'ended' ? 0 : (outcome.code === 0 ? 0 : 2);
+      return;
+    }
 
-  process.exitCode = result.state === 'failed' ? 2 : 0;
+    const result = await supervise({
+      runSession: ({ attempt }) => runPushSession({ options, ingestUrl, attempt, state }),
+      backoff: DEFAULT_BACKOFF,
+      maxRestarts: options.maxRestarts,
+      onEvent: (event) => {
+        const record = { type: 'supervisor-event', at: new Date().toISOString(), ...event };
+        console.log(JSON.stringify(record));
+        void writeLine(options.out, record);
+      },
+      isStopped: () => state.stopped,
+    });
+
+    process.exitCode = result.state === 'failed' ? 2 : 0;
+  } finally {
+    if (stopWatcher) clearInterval(stopWatcher);
+  }
 }
 
 await main();

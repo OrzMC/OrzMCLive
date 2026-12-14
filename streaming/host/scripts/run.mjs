@@ -109,6 +109,24 @@ function detectWindowTitle() {
   }
 }
 
+/**
+ * gdigrab's `title=` is an exact window-title match: the `Minecraft*` default never matches, so the
+ * configured value must never reach ffmpeg. On a cold start the client needs 30-60s to create its
+ * window, so wait for a real title instead of probing once and falling back to the pattern.
+ */
+function waitForWindowTitle({ timeoutMs = 120_000, intervalMs = 2_000 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  return new Promise((resolvePromise) => {
+    const attempt = () => {
+      const title = detectWindowTitle();
+      if (title) { resolvePromise(title); return; }
+      if (Date.now() > deadline) { resolvePromise(null); return; }
+      setTimeout(attempt, intervalMs);
+    };
+    attempt();
+  });
+}
+
 /** PIDs of the actual game processes (the launcher exits, the JVM keeps running). */
 function detectGameProcesses() {
   try {
@@ -245,13 +263,18 @@ const runner = createHostRunner({
     const stopFile = join(tmpdir(), `orzmc-broadcast-stop-${process.pid}`);
     try { if (existsSync(stopFile)) unlinkSync(stopFile); } catch { /* ignore */ }
     if (!args.includes('--stop-file')) args = [...args, '--stop-file', stopFile];
+    // Without --out the broadcast samples go to stdout only, and summarize-jsonl sees zero samples.
+    if (process.env.HOST_OUT && !args.includes('--out')) args = [...args, '--out', process.env.HOST_OUT];
     if (hasTitleArg(broadcastArgs)) {
-      const detected = detectWindowTitle();
+      // Never hand the `Minecraft*` pattern to ffmpeg: wait until the window exists and use its real title.
+      const detected = await waitForWindowTitle();
       if (detected) {
         args = replaceTitleArg(args, detected);
         log({ event: 'capture-title', source: 'detected', title: detected });
       } else {
-        log({ event: 'capture-title', source: 'configured', title: broadcastArgs[broadcastArgs.indexOf('--title') + 1] ?? null });
+        const configured = broadcastArgs[broadcastArgs.indexOf('--title') + 1] ?? null;
+        log({ event: 'capture-title', source: 'none', title: configured, waitedMs: 120_000 });
+        throw new Error(`game window not found within 120s (configured title: ${configured})`);
       }
     }
     let captureTitle = args[args.indexOf('--title') + 1] ?? null;
@@ -267,8 +290,24 @@ const runner = createHostRunner({
         log({ event: 'capture-title', source: 'after-resize', title: afterResize });
       }
     }
-    const capturable = await waitForCapturable(captureTitle);
-    log({ event: 'capture-ready', title: captureTitle, ready: capturable });
+    // The title changes between the main menu and the server (and again when the client rebuilds its
+    // window). A failed capture usually means the title moved under us, so re-detect and retry instead
+    // of handing gdigrab a stale exact title.
+    let captured = false;
+    for (let attempt = 1; attempt <= 3 && !captured; attempt += 1) {
+      captured = await waitForCapturable(captureTitle, 45_000);
+      if (captured) break;
+      const current = detectWindowTitle();
+      if (current && current !== captureTitle) {
+        captureTitle = current;
+        args = replaceTitleArg(args, current);
+        log({ event: 'capture-title', source: 'retry', title: current, attempt });
+      } else {
+        await new Promise((resolvePromise) => setTimeout(resolvePromise, 3_000));
+      }
+    }
+    log({ event: 'capture-ready', title: captureTitle, ready: captured });
+    if (!captured) throw new Error(`capture not ready after retries: ${captureTitle}`);
     const handle = spawnTracked(process.execPath, [BROADCAST_CLI, ...args], 'broadcast');
     return {
       exited: handle.exited,
