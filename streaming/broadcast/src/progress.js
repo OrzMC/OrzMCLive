@@ -45,7 +45,11 @@ export function evaluateBroadcast(sample, previous = null, thresholds = DEFAULT_
   } else if (previous?.outTimeMs !== null && previous?.outTimeMs !== undefined) {
     const advanced = sample.outTimeMs - previous.outTimeMs;
     if (advanced <= 0) {
-      reasons.push('output-clock-stalled');
+      // ffmpeg can emit two -progress blocks at the same out_time (its cadence is shorter than the
+      // 500ms sampling), which is a duplicate block, not a stall. Debounce exactly like frames.
+      if (options.outputClockStaleStreak === undefined || options.outputClockStaleStreak >= 1) {
+        reasons.push('output-clock-stalled');
+      }
     } else if (sample.sampledAtMs !== null
         && sample.sampledAtMs !== undefined
         && previous?.sampledAtMs !== null

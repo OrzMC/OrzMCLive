@@ -331,9 +331,14 @@ async function runPushSession({ options, ingestUrl, attempt, state }) {
   let previous = null;
   let degradedStreak = 0;
   let framesStaleStreak = 0;
+  let outputClockStaleStreak = 0;
   let stderrTail = '';
   let endedByRuntime = false;
   let endedByDegraded = false;
+  // The encoder ramps up from 0 fps and NVENC needs a moment to initialise, so the first samples look
+  // degraded on every start. Restarting on that made a self-inflicted loop: each restart warmed up again.
+  const sessionStartedAt = Date.now();
+  const warmupMs = Number(process.env.ORZMC_WARMUP_MS ?? 15_000);
 
   const runtimeTimer = options.maxRuntimeSeconds
     ? setTimeout(() => {
@@ -349,9 +354,10 @@ async function runPushSession({ options, ingestUrl, attempt, state }) {
       sampledAtMs: Date.now(),
       framesThisSample: previous === null || parsed.frame === null ? null : parsed.frame - previous.frame,
     };
-    const verdict = evaluateBroadcast(sample, previous, DEFAULT_BROADCAST_THRESHOLDS, { framesStaleStreak });
+    const verdict = evaluateBroadcast(sample, previous, DEFAULT_BROADCAST_THRESHOLDS, { framesStaleStreak, outputClockStaleStreak });
     await emitSample(options, summary, sample, verdict);
-    if (verdict.status === 'ok') {
+    const withinWarmup = Date.now() - sessionStartedAt < warmupMs;
+    if (verdict.status === 'ok' || withinWarmup) {
       degradedStreak = 0;
     } else {
       degradedStreak += 1;
@@ -362,6 +368,13 @@ async function runPushSession({ options, ingestUrl, attempt, state }) {
     }
     framesStaleStreak = sample.framesThisSample !== undefined && sample.framesThisSample <= 0
       ? framesStaleStreak + 1
+      : 0;
+    outputClockStaleStreak = sample.outTimeMs !== null
+      && sample.outTimeMs !== undefined
+      && previous?.outTimeMs !== null
+      && previous?.outTimeMs !== undefined
+      && sample.outTimeMs <= previous.outTimeMs
+      ? outputClockStaleStreak + 1
       : 0;
     previous = { ...sample };
   };

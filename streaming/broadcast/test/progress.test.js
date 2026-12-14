@@ -44,6 +44,18 @@ test('reports a stalled output clock', () => {
   assert.ok(verdict.reasons.includes('output-clock-stalled'));
 });
 
+test('debounces a duplicated output-clock block instead of calling it a stall', () => {
+  const first = parseProgressBlock(block({ outTimeUs: 10000000 }));
+  const second = parseProgressBlock(block({ outTimeUs: 10000000 }));
+  // First repeat: the previous sample had a different clock, so a single duplicate is debounced.
+  assert.deepEqual(evaluateBroadcast(second, first, undefined, { outputClockStaleStreak: 0 }), { status: 'ok', reasons: [] });
+  // Second repeat in a row: the clock has really stopped.
+  const verdict = evaluateBroadcast(second, first, undefined, { outputClockStaleStreak: 1 });
+  assert.ok(verdict.reasons.includes('output-clock-stalled'));
+  // Callers that pass no streak keep the strict verdict.
+  assert.ok(evaluateBroadcast(second, first).reasons.includes('output-clock-stalled'));
+});
+
 test('does not judge rate on sub-second sample gaps', () => {
   const first = { ...parseProgressBlock(block({ outTimeUs: 1000000 })), sampledAtMs: 1000 };
   const second = { ...parseProgressBlock(block({ outTimeUs: 1500000 })), sampledAtMs: 1500 };
