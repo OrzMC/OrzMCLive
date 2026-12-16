@@ -1,0 +1,26 @@
+{
+  "name": "Camera recovery P0 T10c persist: opt-out survives a cold server start and opt-in re-allows assignment",
+  "tags": ["camera-recovery", "privacy", "persist", "p0", "t10"],
+  "isolation": "fresh-server",
+  "timeout": 360,
+  "players": [
+    { "name": "cam_po_op", "op": true },
+    { "name": "cam_po_target", "op": false }
+  ],
+  "steps": [
+    { "on": "cam_po_op", "action": "chat", "text": "/camera-recovery start cam_po_target" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_START_REJECTED.*reason=target-opted-out source=self", "timeout": 20 },
+
+    { "on": "cam_po_target", "action": "chat", "text": "/camera-recovery optin" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_OPTOUT_CHANGED target=.*optedOut=false by=self", "timeout": 15 },
+
+    { "on": "cam_po_op", "action": "chat", "text": "/camera-recovery start cam_po_target" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_START session=", "timeout": 20 },
+    { "on": "cam_po_target", "action": "wait_for_log", "pattern": "(?i)ahora eres la c.mara de emisi.n", "timeout": 20 },
+
+    { "on": "cam_po_op", "action": "chat", "text": "/camera-recovery clear" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_RESTORED.*reason=operator-clear", "timeout": 20 },
+    { "on": "cam_po_target", "action": "wait_for_log", "pattern": "(?i)camera recovery restored your original player state", "timeout": 20 },
+    { "on": "cam_po_target", "action": "screenshot", "name": "target-after-optin-and-clear" }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "name": "@orzmc/streaming",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "P1 streaming validation tooling (read-only probes; no push)."
+}

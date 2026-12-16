@@ -1,0 +1,15 @@
+name: OrzMCPermissionFixture
+version: 0.1.0-SNAPSHOT
+main: cn.jokerhub.orzmc.permissionfixture.PermissionFixturePlugin
+api-version: '26.2'
+description: TEST ONLY - grants configured Bukkit permissions to named players for isolated CI runs.
+authors: [OrzMC]
+commands:
+  permissionfixture:
+    description: Re-applies the configured permission grants (TEST ONLY).
+    usage: /permissionfixture apply <player>
+    permission: orzmc.permissionfixture.manage
+permissions:
+  orzmc.permissionfixture.manage:
+    description: Allows re-applying fixture permission grants.
+    default: op

@@ -6,12 +6,13 @@
 
 ## 媒体平面
 
-`Minecraft Camera Client → OBS Studio → RTMP/RTMPS → Bilibili / YouTube`
+`Minecraft Camera Client → ffmpeg（采集/编码/推流）→ YouTube`（首版，ADR-0006 已采纳）
 
-- 独立 Spectator 客户端连接 Paper 服务器并渲染真实游戏画面。
-- OBS 采集画面、合成场景、编码 H.264/AAC 并推流。
-- 第一阶段 OBS 直接多平台推流，不先部署自建媒体服务器。
-- 需要独立监测 OBS 编码状态、推流连接状态以及平台侧实际视频帧更新时间。
+- 独立摄像机客户端连接 Paper 服务器并渲染真实游戏画面。
+- 首版用 ffmpeg 直采直推替代 OBS（ADR-0006）；OBS 路径推迟，不是首版前置。
+- 第一阶段仅 YouTube 单平台，Bilibili 冻结（ADR-0005 D3）。
+- 不部署自建媒体服务器；健康必须分层监测（编码/传输/平台/观众），平台层以 `liveStreams.healthStatus` 或观众端探针为准。
+- 实现位于 `streaming/`，当前进度见[路线图](../roadmap/README.md)。
 
 ## 控制平面
 
@@ -44,7 +45,7 @@ Web 不直接连接 RCON，不直接向 Paper 发任意命令，也不直接控�
 | 节点 | 组件 |
 |---|---|
 | OrzMC 游戏主机 | Paper、OrzMC Live 插件、BlueMap |
-| 摄像机/直播主机 | Minecraft Camera Client、OBS、进程守护 |
+| 摄像机/直播主机 | Minecraft Camera Client、ffmpeg、宿主编排/进程守护 |
 | 云端 ECS | Backend、Web、反向代理、监控接入 |
 | Cloudflare | DNS、HTTPS、基础访问防护 |
 

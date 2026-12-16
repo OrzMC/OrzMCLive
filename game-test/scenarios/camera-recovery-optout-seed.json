@@ -1,0 +1,17 @@
+{
+  "name": "Camera recovery P0 T10b seed: opt-out written by a self-service command",
+  "tags": ["camera-recovery", "privacy", "persist", "seed", "p0", "t10"],
+  "isolation": "fresh-server",
+  "timeout": 300,
+  "players": [
+    { "name": "cam_po_op", "op": true },
+    { "name": "cam_po_target", "op": false }
+  ],
+  "steps": [
+    { "on": "cam_po_target", "action": "chat", "text": "/camera-recovery optout" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_OPTOUT_CHANGED target=.*optedOut=true by=self", "timeout": 20 },
+    { "on": "cam_po_op", "action": "chat", "text": "/camera-recovery start cam_po_target" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_START_REJECTED.*reason=target-opted-out source=self", "timeout": 15 },
+    { "on": "server", "action": "assert_no_log", "pattern": "CAMERA_RECOVERY_START session=" }
+  ]
+}

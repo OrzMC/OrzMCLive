@@ -1,0 +1,6 @@
+# Injected by the isolated privacy job to prove the administrator exclusion list (ADR-0004).
+# UUID entries take priority; the name entry is a fallback for players without a known UUID.
+optout:
+  uuids: []
+  names:
+    - cam_opt_config

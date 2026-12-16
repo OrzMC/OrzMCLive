@@ -2,8 +2,11 @@
 
 > OrzMC 服务器的 7×24 小时直播、实时观测与受控互动平台。
 
-**当前阶段：方案设计与技术验证规划（Design First）**  
-**明确范围：暂不启动产品实现，不提交插件、后端、Web 或摄像机业务代码。**
+**当前阶段：P1 直播链路验证进行中**  
+- P0 摄像机核心能力已在隔离环境通过（`plugin/camera-bridge`，生产部署未批准）。  
+- P1 直播链路 L3 已在直播机真机通过（`streaming/`，ffmpeg 直采直推）；L4 长稳待批准与排期。  
+- P2 状态观测、P3 互动控制、P4 自动摄影仍为设计阶段，未启动实现。  
+- 主线里程碑、验收与待决策见 [路线图](docs/roadmap/README.md)。
 
 ## 项目目标
 
@@ -13,8 +16,8 @@
 
 - 第一阶段单摄像机、单画面，架构预留多摄像机。
 - 独立 Minecraft Spectator 摄像机账号；不授予 OP。
-- 摄像机客户端负责真实游戏画面，OBS 负责采集、编码和推流。
-- 第一阶段 OBS 直接推送 Bilibili 与 YouTube，不先自建媒体服务器。
+- 摄像机客户端负责真实游戏画面，首版由 ffmpeg 直采直推（ADR-0006；OBS 路径推迟）。
+- 第一阶段仅 YouTube 单平台（Bilibili 冻结，ADR-0005 D3/D7），不先自建媒体服务器。
 - 独立 Backend API + WebSocket 管理状态、权限、控制权和队列。
 - BlueMap 提供世界地图能力。
 - 同一时刻最多一名观众获得临时控制权，默认租约 3 分钟；管理员可接管。
@@ -37,7 +40,8 @@
 - [控制平面协议契约](docs/protocol/control-plane-contract.md)
 - [直播链路可靠性设计](docs/operations/streaming-reliability.md)
 - [部署与可靠性](docs/operations/deployment.md)
-- [路线图与验收](docs/roadmap/README.md)
+- [路线图与里程碑（主线）](docs/roadmap/README.md)
+- [进度与证据归档](docs/roadmap/progress-log.md)
 - [AI 智能体协作规范](AGENTS.md)
 
 ## 设计原则
@@ -50,14 +54,15 @@
 6. **可替换适配器**：摄像机客户端、直播平台和地图能力通过边界适配，避免过早绑定单一实现。
 7. **先验证再承诺**：Minecraft 26.2 / Java 25 / Paper API 的兼容性必须以实际测试和上游证据为准。
 
-## 当前不做
+## 当前不做 / 范围边界
 
-- 不实现插件、Backend、Web 前端或摄像机控制代码。
+- 不实现 P2/P3/P4（Backend、Web、互动控制、自动摄影）产品代码，除非路线图对应里程碑获批。
+- 不批准生产部署：真实玩家不得被分配为独立 camera player。
 - 第一人称观察是首版必须能力，未通过实测前不得宣称已满足。
 - 首版采用预设机位、预设路径和玩家跟随；自由飞行作为后续版本能力。
-- 不引入自建媒体服务器作为第一阶段前置条件。
-- 不将任意 Minecraft 命令或 RCON 暴露给浏览器。
-- 不将 Fabric 模组当作 Paper 插件使用。
+- 不引入自建媒体服务器作为第一阶段前置条件；不使用客户端推流 mod。
+- 不将任意 Minecraft 命令或 RCON 暴露给浏览器；不将推流密钥或令牌写入仓库/日志。
+- Bilibili 平台冻结（账号条件未满足），首版仅 YouTube。
 
 ## 方案变更流程
 
@@ -94,4 +99,5 @@ OrzMCLive/
 └── CONTRIBUTING.md
 ```
 
-上述目录目前仅包含设计说明和占位文档，不包含可运行实现。
+当前可运行实现仅限：`plugin/camera-bridge`（P0 恢复适配器）与 `streaming/`（P1 直播推流、探测、宿主编排）。
+`backend/`、`web/`、`camera/`、`deployment/`、`plugin/player-observer` 等仍为设计占位。

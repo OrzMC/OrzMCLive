@@ -1,0 +1,55 @@
+{
+  "name": "Camera recovery P0 T7: target respawn restores control state without returning the death drop",
+  "tags": ["camera-recovery", "respawn", "p0", "t7"],
+  "isolation": "fresh-server",
+  "timeout": 360,
+  "players": [
+    { "name": "cam_res_op", "op": true },
+    { "name": "cam_res_target" }
+  ],
+  "steps": [
+    { "on": "server", "action": "command", "command": "gamerule immediate_respawn true" },
+    { "on": "server", "action": "command", "command": "fill -16 -61 -16 32 -61 32 minecraft:stone" },
+    { "on": "server", "action": "command", "command": "scoreboard objectives add crg_base dummy" },
+    { "on": "server", "action": "command", "command": "scoreboard objectives add crg_now dummy" },
+    { "on": "server", "action": "command", "command": "scoreboard objectives add crx_now dummy" },
+
+    { "on": "server", "action": "command", "command": "gamemode survival cam_res_target" },
+    { "on": "server", "action": "command", "command": "tp cam_res_target 10 -60 8 180 0" },
+    { "on": "server", "action": "command", "command": "give cam_res_target minecraft:diamond 3" },
+    { "action": "wait", "seconds": 2 },
+    { "on": "server", "action": "command", "command": "execute store result score cam_res_target crg_base run data get entity cam_res_target playerGameType" },
+
+    { "on": "cam_res_op", "action": "chat", "text": "/camera-recovery start cam_res_target" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_START session=", "timeout": 15 },
+    { "on": "cam_res_target", "action": "wait_for_log", "pattern": "(?i)ahora eres la c.mara de emisi.n", "timeout": 15 },
+    { "action": "wait", "seconds": 1 },
+
+    { "on": "server", "action": "command", "command": "execute store result score cam_res_target crg_now run data get entity cam_res_target playerGameType" },
+    { "on": "server", "action": "command", "command": "execute if score cam_res_target crg_now matches 3 run say CAMERA_RECOVERY_CHECK precondition=target-is-camera-spectator" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_CHECK precondition=target-is-camera-spectator", "timeout": 10 },
+
+    { "on": "server", "action": "command", "command": "kill cam_res_target" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_RESPAWN target=.*phase=ACTIVE", "timeout": 20 },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_RESTORE_START.*reason=target-respawn.*scope=control-state", "timeout": 20 },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_VERIFY.*reason=target-respawn.*match=true", "timeout": 20 },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_RESTORED.*reason=target-respawn", "timeout": 20 },
+    { "on": "cam_res_target", "action": "wait_for_log", "pattern": "(?i)camera recovery restored your player mode after respawn", "timeout": 20 },
+    { "action": "wait", "seconds": 2 },
+
+    { "on": "server", "action": "command", "command": "execute store result score cam_res_target crg_now run data get entity cam_res_target playerGameType" },
+    { "on": "server", "action": "command", "command": "execute if score cam_res_target crg_base = cam_res_target crg_now run say CAMERA_RECOVERY_CHECK respawn-gamemode=matches-baseline" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_CHECK respawn-gamemode=matches-baseline", "timeout": 10 },
+
+    { "on": "server", "action": "command", "command": "execute store result score cam_res_target crx_now run data get entity cam_res_target Pos[0]" },
+    { "on": "server", "action": "command", "command": "execute unless score cam_res_target crx_now matches 10..11 run say CAMERA_RECOVERY_CHECK respawn-pos=respawn-point-not-pre-death" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_CHECK respawn-pos=respawn-point-not-pre-death", "timeout": 10 },
+
+    { "on": "cam_res_target", "action": "screenshot", "name": "target-after-respawn-recovery" },
+
+    { "on": "server", "action": "command", "command": "kick cam_res_op operator-quit-after-respawn" },
+    { "action": "wait", "seconds": 3 },
+    { "on": "server", "action": "assert_no_log", "pattern": "CAMERA_RECOVERY_RESTORED.*reason=operator-quit" },
+    { "on": "server", "action": "assert_no_log", "pattern": "CAMERA_RECOVERY_RESTORE_START.*reason=operator-quit" }
+  ]
+}

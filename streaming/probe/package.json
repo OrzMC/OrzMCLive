@@ -1,0 +1,14 @@
+{
+  "name": "@orzmc/streaming-probe",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Read-only OBS WebSocket health probe for the P1 streaming validation (no dependencies).",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test",
+    "probe": "node src/cli.js"
+  }
+}

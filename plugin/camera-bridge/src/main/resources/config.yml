@@ -1,0 +1,7 @@
+# Administrator exclusion list for camera observation (ADR-0004).
+# A listed player can never be assigned as the independent camera player through this adapter.
+# UUID entries take priority; name entries are a fallback for players without a known UUID.
+# Self-service state written by /camera-recovery optout lives in optout.yml.
+optout:
+  uuids: []
+  names: []

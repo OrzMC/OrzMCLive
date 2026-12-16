@@ -1,0 +1,6 @@
+# TEST ONLY. Used by the isolated Paper job to prove that a non-OP operator can run the
+# recovery adapter when it holds exactly the documented permissions.
+grants:
+  cam_perm_op:
+    - cameraoperator.admin
+    - orzmc.camera.manage

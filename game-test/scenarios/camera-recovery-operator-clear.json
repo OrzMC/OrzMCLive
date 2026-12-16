@@ -1,0 +1,69 @@
+{
+  "name": "Camera recovery P0 T3: normal clear, duplicate clear and a second session are idempotent",
+  "tags": ["camera-recovery", "clear", "idempotence", "p0", "t3"],
+  "isolation": "fresh-server",
+  "timeout": 300,
+  "players": [
+    { "name": "cam_clear_op", "op": true },
+    { "name": "cam_clear_target" }
+  ],
+  "steps": [
+    { "on": "server", "action": "command", "command": "scoreboard objectives add crg_base dummy" },
+    { "on": "server", "action": "command", "command": "scoreboard objectives add crg_now dummy" },
+    { "on": "server", "action": "command", "command": "scoreboard objectives add crx_base dummy" },
+    { "on": "server", "action": "command", "command": "scoreboard objectives add crx_now dummy" },
+    { "on": "server", "action": "command", "command": "gamemode creative cam_clear_target" },
+    { "on": "server", "action": "command", "command": "tp cam_clear_target 10 -60 8 180 0" },
+    { "on": "server", "action": "command", "command": "give cam_clear_target minecraft:emerald 5" },
+    { "action": "wait", "seconds": 2 },
+    { "on": "server", "action": "command", "command": "execute store result score cam_clear_target crg_base run data get entity cam_clear_target playerGameType" },
+    { "on": "server", "action": "command", "command": "execute store result score cam_clear_target crx_base run data get entity cam_clear_target Pos[0]" },
+
+    { "on": "cam_clear_op", "action": "chat", "text": "/camera-recovery start cam_clear_target" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_START session=", "timeout": 15 },
+    { "on": "cam_clear_target", "action": "wait_for_log", "pattern": "(?i)ahora eres la c.mara de emisi.n", "timeout": 15 },
+    { "on": "cam_clear_target", "action": "screenshot", "name": "target-cycle1-camera-session" },
+
+    { "on": "cam_clear_op", "action": "chat", "text": "/camera-recovery clear" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_RELEASE_DISPATCH.*reason=operator-clear.*dispatched=true", "timeout": 15 },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_VERIFY.*reason=operator-clear.*match=true", "timeout": 15 },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_LEDGER_SAVED.*phase=RESTORED.*sessions=1", "timeout": 15 },
+    { "on": "cam_clear_target", "action": "wait_for_log", "pattern": "(?i)camera recovery restored your original player state", "timeout": 15 },
+    { "action": "wait", "seconds": 1 },
+
+    { "on": "server", "action": "command", "command": "execute store result score cam_clear_target crg_now run data get entity cam_clear_target playerGameType" },
+    { "on": "server", "action": "command", "command": "execute if score cam_clear_target crg_base = cam_clear_target crg_now run say CAMERA_RECOVERY_CHECK cycle1-gamemode=matches-baseline" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_CHECK cycle1-gamemode=matches-baseline", "timeout": 10 },
+    { "on": "server", "action": "command", "command": "execute store result score cam_clear_target crx_now run data get entity cam_clear_target Pos[0]" },
+    { "on": "server", "action": "command", "command": "execute if score cam_clear_target crx_base = cam_clear_target crx_now run say CAMERA_RECOVERY_CHECK cycle1-pos-x=matches-baseline" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_CHECK cycle1-pos-x=matches-baseline", "timeout": 10 },
+    { "on": "server", "action": "command", "command": "execute if data entity cam_clear_target Inventory[{id:\"minecraft:emerald\",count:5}] run say CAMERA_RECOVERY_CHECK cycle1-inventory=emerald-5" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_CHECK cycle1-inventory=emerald-5", "timeout": 10 },
+    { "on": "cam_clear_target", "action": "screenshot", "name": "target-cycle1-restored" },
+
+    { "on": "cam_clear_op", "action": "chat", "text": "/camera-recovery status" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_STATUS.*session=none.*sessions=1", "timeout": 10 },
+    { "on": "cam_clear_op", "action": "chat", "text": "/camera-recovery clear" },
+    { "on": "cam_clear_op", "action": "wait_for_log", "pattern": "No active recovery session.", "timeout": 10 },
+
+    { "on": "server", "action": "command", "command": "gamemode adventure cam_clear_target" },
+    { "action": "wait", "seconds": 1 },
+    { "on": "server", "action": "command", "command": "execute store result score cam_clear_target crg_base run data get entity cam_clear_target playerGameType" },
+    { "on": "cam_clear_op", "action": "chat", "text": "/camera-recovery start cam_clear_target" },
+    { "on": "cam_clear_op", "action": "chat", "text": "/camera-recovery status" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_STATUS.*phase=ACTIVE.*sessions=2", "timeout": 15 },
+    { "on": "cam_clear_target", "action": "screenshot", "name": "target-cycle2-camera-session" },
+
+    { "on": "cam_clear_op", "action": "chat", "text": "/camera-recovery clear" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_LEDGER_SAVED.*phase=RESTORED.*sessions=2", "timeout": 15 },
+    { "action": "wait", "seconds": 1 },
+
+    { "on": "server", "action": "command", "command": "execute store result score cam_clear_target crg_now run data get entity cam_clear_target playerGameType" },
+    { "on": "server", "action": "command", "command": "execute if score cam_clear_target crg_base = cam_clear_target crg_now run say CAMERA_RECOVERY_CHECK cycle2-gamemode=matches-baseline" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_CHECK cycle2-gamemode=matches-baseline", "timeout": 10 },
+    { "on": "cam_clear_target", "action": "screenshot", "name": "target-cycle2-restored" },
+
+    { "on": "cam_clear_op", "action": "chat", "text": "/camera-recovery status" },
+    { "on": "server", "action": "wait_for_log", "pattern": "CAMERA_RECOVERY_STATUS.*session=none.*sessions=2", "timeout": 10 }
+  ]
+}

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.orzmc.broadcast</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/node</string>
+    <string>REPLACE_WITH_REPO/streaming/host/scripts/run.mjs</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>REPLACE_WITH_REPO</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>ORZMC_CLIENT_BIN</key>
+    <string>orzmc</string>
+    <key>ORZMC_CLIENT_ARGS</key>
+    <string>client -v 26.3 -u REPLACE_WITH_CAMERA_ACCOUNT</string>
+    <key>BROADCAST_ARGS</key>
+    <string>--live-api --supervise --capture desktop --fps 30 --bitrate 6000k --privacy unlisted</string>
+    <key>CLIENT_READY_DELAY_MS</key>
+    <string>25000</string>
+    <key>YOUTUBE_CLIENT_ID</key>
+    <string>REPLACE_OR_REMOVE</string>
+    <key>YOUTUBE_CLIENT_SECRET</key>
+    <string>REPLACE_OR_REMOVE</string>
+    <key>YOUTUBE_REFRESH_TOKEN</key>
+    <string>REPLACE_OR_REMOVE</string>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/tmp/orzmc-broadcast.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/orzmc-broadcast.log</string>
+</dict>
+</plist>
