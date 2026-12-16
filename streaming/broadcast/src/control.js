@@ -18,16 +18,19 @@ export function readControlFile(path) {
 
 export function captureFromControl(control, { fps = 30 } = {}) {
   if (!control || typeof control !== 'object') return null;
+  const generation = Number.isFinite(control.generation) ? control.generation : 0;
   if (control.mode === 'game' && typeof control.title === 'string' && control.title.trim() !== '') {
-    return { kind: 'window', title: control.title, fps };
+    return { kind: 'window', title: control.title, fps, generation };
   }
   if (control.mode === 'standby' && typeof control.image === 'string' && control.image.trim() !== '') {
-    return { kind: 'image', path: control.image, fps };
+    return { kind: 'image', path: control.image, fps, generation };
   }
   return null;
 }
 
 export function sourceKey(capture) {
   if (!capture) return 'none';
-  return `${capture.kind}:${capture.title ?? capture.path ?? ''}`;
+  // generation lets the host force an ffmpeg input restart (e.g. after a window resize) without
+  // changing the broadcast/live session.
+  return `${capture.kind}:${capture.title ?? capture.path ?? ''}:${capture.generation ?? 0}`;
 }

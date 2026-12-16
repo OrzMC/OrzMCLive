@@ -256,3 +256,9 @@
   - broadcast CLI 新增 `--control-file`、`--capture image`；supervisor 对 `source-changed` 立即重连且不消耗重启预算；L4 segment 生命周期跟随广播进程（客户端重启不再切 segment），disconnect 记入 `observedFaults`（kind `client-disconnect`）。
 - 本地 RTMP 回环端到端验证（`game-test/out/m5/`）：流中杀掉 Minecraft 客户端 → 采样 capture 由 `window → image → window`，**广播进程只 spawn 1 次**，最长采样间隔 1679ms，L4 单一 segment（scheduled 结束），通过。
 - 说明：该机制同样适用于 Live API 模式（同一进程内 live session 不退出，因此不再新建广播）；需在下一轮真机长跑验证 YouTube 侧表现。
+
+**2026-12-16 直播中调整窗口大小导致画面错乱（修复）**
+
+- 根因：gdigrab 启动时固定窗口缓冲区尺寸；直播中改窗口大小后新帧仍写入旧尺寸缓冲区，导致裁剪/旧画面残留/区域拼合；编码输出分辨率也可能随输入变化。
+- 修复：① 推流固定输出画布：宿主自动注入 `--output-size`（`HOST_OUTPUT_SIZE`/`HOST_WINDOW_SIZE`/默认 1920x1080），滤镜 `scale+pad` 恒定 `WxH`；② 新增 `watch-window.ps1` 监听客户区尺寸，变化时通过控制文件递增 generation 仅重启 ffmpeg 采集输入（同一广播/RTMP 会话，约 1–2s 空档），让 gdigrab 以新尺寸重建缓冲。
+- 本地回环验证（`game-test/out/m5/`）：1280x720 → 800x600 调整后 `window-size-changed → capture-refresh → source-switch`，恢复健康采样，广播进程 spawn 仍为 1；固定画布滤镜输出恒为 1920x1080。

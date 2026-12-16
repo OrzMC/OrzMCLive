@@ -225,3 +225,20 @@ test('image capture loops a still image at the requested frame rate', async () =
   assert.deepEqual(summary.capture, { kind: 'image', path: 'standby.png' });
   assert.ok(joined.includes('anullsrc'), 'standby keeps an audio track for YouTube');
 });
+
+test('--output-size scales and pads to a constant canvas even if capture resolution changes', async () => {
+  const { buildPushCommand, parseOutputSize } = await import('../src/command.js');
+  assert.deepEqual(parseOutputSize('1920x1080'), { width: 1920, height: 1080 });
+  assert.throws(() => parseOutputSize('1920x1079'), /even/);
+  const { args, summary } = buildPushCommand({
+    capture: { kind: 'window', title: 'Minecraft 26.3' },
+    video: { fps: 30, bitrate: '6000k', outputSize: '1920x1080' },
+    audio: null,
+    ingestUrl: 'rtmps://a.rtmps.youtube.com/live2/x',
+    platform: 'win32',
+  });
+  const joined = args.join(' ');
+  assert.ok(joined.includes('scale=1920:1080:force_original_aspect_ratio=decrease'));
+  assert.ok(joined.includes('pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1'));
+  assert.equal(summary.video.outputSize, '1920x1080');
+});

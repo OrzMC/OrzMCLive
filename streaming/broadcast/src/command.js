@@ -89,8 +89,15 @@ export function buildPushCommand({
     );
     if (video.tune) args.push('-tune', video.tune);
   }
-  // H.264 needs even dimensions; gdigrab can report an odd window size.
-  args.push('-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2');
+  // A fixed output canvas keeps the encoded resolution constant even when the captured window is
+  // resized mid-stream (gdigrab keeps its initial buffer size otherwise, which mixes stale pixels
+  // with the new frame size). Without --output-size keep the legacy even-dimension scale.
+  const outputSize = parseOutputSize(video.outputSize);
+  if (outputSize) {
+    args.push('-vf', `scale=${outputSize.width}:${outputSize.height}:force_original_aspect_ratio=decrease,pad=${outputSize.width}:${outputSize.height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1`);
+  } else {
+    args.push('-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2');
+  }
   args.push('-c:a', 'aac', '-b:a', audio?.bitrate ?? '192k', '-ar', '48000', '-ac', '2');
 
   // ---- output ----
@@ -107,6 +114,7 @@ export function buildPushCommand({
         encoder: encoder === 'h264_nvenc' ? 'nvenc' : 'x264',
         preset: video.preset ?? (encoder === 'h264_nvenc' ? 'p5' : 'faster'),
         profile: 'high',
+        outputSize: outputSize ? `${outputSize.width}x${outputSize.height}` : null,
         rateControl: 'cbr',
         tune: video.tune ?? null,
       },
@@ -114,6 +122,18 @@ export function buildPushCommand({
       ingest: redactUrl(ingestUrl),
     },
   };
+}
+
+export function parseOutputSize(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const match = /^(\d+)x(\d+)$/i.exec(String(value).trim());
+  if (!match) throw new Error('--output-size must look like 1920x1080');
+  const width = Number(match[1]);
+  const height = Number(match[2]);
+  if (!(width > 0) || !(height > 0) || width % 2 !== 0 || height % 2 !== 0) {
+    throw new Error('--output-size must be positive even dimensions');
+  }
+  return { width, height };
 }
 
 function deriveBufsize(bitrate) {

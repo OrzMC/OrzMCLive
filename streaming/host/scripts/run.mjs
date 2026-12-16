@@ -38,6 +38,7 @@ const BROADCAST_CLI = resolve(HERE, '../../broadcast/src/cli.js');
 const LOGIN_SCRIPT = join(HERE, 'send-login.ps1');
 const STREAM_CONTROL = join(tmpdir(), `orzmc-stream-control-${process.pid}.json`);
 const STANDBY_IMAGE = process.env.HOST_STANDBY_IMAGE || resolve(HERE, '../../broadcast/assets/reconnecting-1080p.png');
+const WINDOW_WATCH_SCRIPT = join(HERE, 'watch-window.ps1');
 const execFileAsync = promisify(execFile);
 const OUT = process.env.HOST_OUT;
 
@@ -60,15 +61,28 @@ function log(event) {
 // the game window and the standby image does not restart the RTMP/live session, so the YouTube
 // broadcast/watch link stays continuous while the Minecraft client reconnects.
 let streamControlState = null;
+let streamControlGeneration = 0;
+let streamControlCurrent = { mode: 'standby', title: null };
 function writeStreamControl(payload) {
+  const generation = payload.generation ?? streamControlGeneration;
   const next = payload.mode === 'game'
-    ? { mode: 'game', title: payload.title }
-    : { mode: 'standby', image: STANDBY_IMAGE };
+    ? { mode: 'game', title: payload.title, generation }
+    : { mode: 'standby', image: STANDBY_IMAGE, generation };
+  streamControlCurrent = { mode: next.mode, title: next.title ?? null };
   const key = JSON.stringify(next);
   if (key === streamControlState) return;
   streamControlState = key;
   try { writeFileSync(STREAM_CONTROL, key, 'utf8'); } catch { /* best effort */ }
-  log({ event: 'stream-control', mode: next.mode, title: next.title ?? undefined });
+  log({ event: 'stream-control', mode: next.mode, title: next.title ?? undefined, generation });
+}
+
+// Force the broadcast process to restart its capture input (same broadcast/RTMP session) so a
+// resized window is re-opened at its new size instead of leaving gdigrab's old buffer contents.
+function requestCaptureRefresh(reason) {
+  if (streamControlCurrent.mode !== 'game' || !streamControlCurrent.title) return;
+  streamControlGeneration += 1;
+  log({ event: 'capture-refresh', reason, generation: streamControlGeneration });
+  writeStreamControl({ mode: 'game', title: streamControlCurrent.title, generation: streamControlGeneration });
 }
 
 /**
@@ -367,10 +381,38 @@ if (l4) {
 // standby image (stream stays live); after the client reconnects and login succeeds it switches
 // back to the game window. Segment/L4 lifetime follows the broadcast process, not the client.
 let activeStream = null;
+let windowWatcher = null;
 if (!existsSync(STANDBY_IMAGE)) {
   log({ event: 'standby-image-missing', path: STANDBY_IMAGE });
 }
 writeStreamControl({ mode: 'standby' });
+
+// Watch the Minecraft client-area size. gdigrab keeps its initial buffer size, so resizing the
+// window mid-stream makes old/new frame sizes mix; restarting just the ffmpeg input fixes it.
+if (process.platform === 'win32' && existsSync(WINDOW_WATCH_SCRIPT)) {
+  windowWatcher = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', WINDOW_WATCH_SCRIPT], {
+    stdio: ['ignore', 'pipe', 'ignore'],
+    windowsHide: true,
+  });
+  let watcherBuffer = '';
+  let lastWindowSize = null;
+  windowWatcher.stdout.on('data', (chunk) => {
+    watcherBuffer += chunk;
+    let index;
+    while ((index = watcherBuffer.indexOf('\n')) >= 0) {
+      const line = watcherBuffer.slice(0, index).trim();
+      watcherBuffer = watcherBuffer.slice(index + 1);
+      if (!line || line === lastWindowSize) continue;
+      const previous = lastWindowSize;
+      lastWindowSize = line;
+      if (previous !== null && line !== 'none' && previous !== 'none') {
+        log({ event: 'window-size-changed', from: previous, to: line });
+        requestCaptureRefresh('window-resize');
+      }
+    }
+  });
+  windowWatcher.on('error', () => {});
+}
 
 async function stopActiveStreamHard() {
   if (!activeStream) return;
@@ -382,6 +424,7 @@ async function stopActiveStreamHard() {
   ]);
   if (outcome === 'timeout' && current.childHandle) await current.childHandle.stop();
   activeStream = null;
+  if (windowWatcher) { try { windowWatcher.kill(); } catch { /* ignore */ } windowWatcher = null; }
   try { if (existsSync(STREAM_CONTROL)) unlinkSync(STREAM_CONTROL); } catch { /* ignore */ }
 }
 
@@ -481,6 +524,9 @@ const runner = createHostRunner({
     if (!args.includes('--stop-file')) args = [...args, '--stop-file', stopFile];
     // Without --out the broadcast samples go to stdout only, and summarize-jsonl sees zero samples.
     if (process.env.HOST_OUT && !args.includes('--out')) args = [...args, '--out', process.env.HOST_OUT];
+    // Keep the encoded resolution fixed (scale + pad) regardless of the captured window size.
+    const outputSize = (process.env.HOST_OUTPUT_SIZE ?? process.env.HOST_WINDOW_SIZE ?? '1920x1080').trim();
+    if (outputSize && !args.includes('--output-size')) args = [...args, '--output-size', outputSize];
     let captureTitle = null;
     if (hasTitleArg(broadcastArgs)) {
       // Never hand the `Minecraft*` pattern to ffmpeg: wait until the window exists and use its real title.

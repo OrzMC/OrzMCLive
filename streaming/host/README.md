@@ -266,3 +266,20 @@ node streaming/broadcast/scripts/summarize-jsonl.mjs --merge <state.json> segmen
 - broadcast CLI 新增 `--control-file <file>` 与 `--capture image --path <png>`（由宿主自动使用）。
 - supervisor 对 `source-changed` 立即重启 ffmpeg，不消耗重启预算；L4 segment 跟随广播进程，所以客户端掉线不会新增 segment 或消耗广播次数。
 - 适用于固定直播码与 Live API 两种模式（Live API 的 live session 不退出，不再新建广播）。
+
+## 11. 直播中调整窗口大小
+
+问题根因：`gdigrab` 在开始抓取时就固定了窗口缓冲区的尺寸；直播中把窗口改大/改小后，新画面仍写入旧尺寸的缓冲区，
+会出现裁剪、旧画面残留在边缘、不同尺寸区域拼接等错乱效果；同时编码器输出分辨率也会在会话中变化，平台/播放器不友好。
+
+处理方式（已实现）：
+
+1. **固定输出画布**：宿主为推流参数自动补 `--output-size <W>x<H>`（取 `HOST_OUTPUT_SIZE`，否则 `HOST_WINDOW_SIZE`，否则 `1920x1080`）。
+   broadcast CLI 的 `-vf` 变为 `scale=W:H:force_original_aspect_ratio=decrease,pad=W:H:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1`，
+   无论抓到的窗口多大/什么比例，编码输出始终保持 `WxH`（等比缩放 + 黑边）。
+2. **窗口尺寸监听**：宿主启动 `scripts/watch-window.ps1` 轮询 Minecraft 客户区尺寸；一旦检测到变化，
+   通过控制文件递增 `generation` 让广播进程**只重启 ffmpeg 采集输入**（同一广播/同一 RTMP 会话，约 1–2 秒空档），
+   以新的窗口尺寸重新建 gdigrab 缓冲区，随后继续固定画布输出。
+
+验证（本地 RTMP 回环）：直播中把窗口从 `1280x720` 调到 `800x600` → `window-size-changed → capture-refresh → source-switch`
+→ 采样恢复健康；广播进程仍只启动 1 次（不新建广播/不切段）。固定画布滤镜另行验证输出恒为 1920x1080。

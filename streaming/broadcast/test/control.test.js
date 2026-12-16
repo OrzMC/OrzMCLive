@@ -7,10 +7,10 @@ import { captureFromControl, readControlFile, sourceKey } from '../src/control.j
 
 test('builds the capture spec from the host control file', () => {
   assert.deepEqual(captureFromControl({ mode: 'game', title: 'Minecraft 26.3 - Multiplayer' }, { fps: 30 }), {
-    kind: 'window', title: 'Minecraft 26.3 - Multiplayer', fps: 30,
+    kind: 'window', title: 'Minecraft 26.3 - Multiplayer', fps: 30, generation: 0,
   });
   assert.deepEqual(captureFromControl({ mode: 'standby', image: 'C:/x/standby.png' }, { fps: 30 }), {
-    kind: 'image', path: 'C:/x/standby.png', fps: 30,
+    kind: 'image', path: 'C:/x/standby.png', fps: 30, generation: 0,
   });
   assert.equal(captureFromControl({ mode: 'game', title: '' }), null);
   assert.equal(captureFromControl(null), null);
@@ -34,4 +34,10 @@ test('reads a control file and tolerates missing/invalid files', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('the control generation forces a source switch for the same window title', async () => {
+  const a = captureFromControl({ mode: 'game', title: 'Minecraft 26.3 - Multiplayer', generation: 1 }, { fps: 30 });
+  const b = captureFromControl({ mode: 'game', title: 'Minecraft 26.3 - Multiplayer', generation: 2 }, { fps: 30 });
+  assert.notEqual(sourceKey(a), sourceKey(b));
 });

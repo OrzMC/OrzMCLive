@@ -25,6 +25,7 @@ Options:
   --control-file <file>      Host-controlled source file (game window / standby image)
   --fps <n>                  Video frame rate (default 30)
   --bitrate <rate>           Video bitrate (default 4000k)
+  --output-size <WxH>        Fixed output canvas (scale + pad, e.g. 1920x1080)
   --audio <kind>             none | lavfi | device | desktop | avfoundation (default none)
                              desktop = system output: Linux pulse monitor, macOS avfoundation
                              Windows needs "Stereo Mix" or a virtual cable: use --audio device
@@ -89,6 +90,7 @@ function parseArgs(argv) {
       options.capture.fps = fps;
     }
     else if (arg === '--bitrate') options.video.bitrate = rest.shift();
+    else if (arg === '--output-size') options.video.outputSize = rest.shift();
     else if (arg === '--audio') options.audioKind = rest.shift();
     else if (arg === '--audio-device') options.audioDevice = rest.shift();
     else if (arg === '--audio-sink') options.audioSink = rest.shift();
@@ -115,6 +117,12 @@ function parseArgs(argv) {
   if (options.capture.kind === 'window' && !options.capture.title) throw new Error('--capture window requires --title');
   if ((options.capture.kind === 'file' || options.capture.kind === 'image') && !options.capture.path) throw new Error(`--capture ${options.capture.kind} requires --path`);
   if (!Number.isFinite(options.video.fps) || options.video.fps <= 0) throw new Error('--fps must be positive');
+  if (options.video.outputSize !== undefined) {
+    const m = /^(\d+)x(\d+)$/i.exec(String(options.video.outputSize).trim());
+    if (!m || Number(m[1]) <= 0 || Number(m[2]) <= 0 || Number(m[1]) % 2 !== 0 || Number(m[2]) % 2 !== 0) {
+      throw new Error('--output-size must look like 1920x1080 with even dimensions');
+    }
+  }
   if (typeof options.video.bitrate !== 'string' || options.video.bitrate.trim() === '') {
     throw new Error('--bitrate must be a non-empty rate such as 2500k');
   }
