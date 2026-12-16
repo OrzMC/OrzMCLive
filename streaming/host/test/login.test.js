@@ -122,3 +122,14 @@ test('run() stops early when the login succeeds', async () => {
   assert.equal(result.succeeded, true);
   assert.ok(polls >= 2);
 });
+
+test('recognises the prompts seen on the real AuthMe server', () => {
+  const prompts = [
+    '[19:41:33] [Render thread/INFO]: [System] [CHAT] 请输入 /login <密码> 来登录',
+    '[21:09:10] [Render thread/INFO]: [System] [CHAT] 请登录后继续游戏。输入 /login <密码>',
+  ];
+  for (const line of prompts) {
+    assert.ok(findLoginPrompt(line), `should match: ${line}`);
+  }
+  assert.equal(findLoginPrompt('[21:05:50] [Render thread/INFO]: [System] [CHAT] 登录成功'), null);
+});

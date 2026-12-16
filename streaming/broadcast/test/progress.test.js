@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_BROADCAST_THRESHOLDS, evaluateBroadcast, parseProgressBlock } from '../src/progress.js';
+import { DEFAULT_BROADCAST_THRESHOLDS, evaluateBroadcast, isCaptureOpenFailure, parseProgressBlock } from '../src/progress.js';
 
 const block = (overrides = {}) => [
   `frame=${overrides.frame ?? 300}`,
@@ -100,4 +100,10 @@ test('thresholds are overridable', () => {
     evaluateBroadcast(second, first, { ...DEFAULT_BROADCAST_THRESHOLDS, maxDropFramesPerSample: 1000 }),
     { status: 'ok', reasons: [] },
   );
+});
+
+test('recognizes a capture-open failure from ffmpeg stderr', () => {
+  assert.equal(isCaptureOpenFailure('Error opening input file title=Minecraft 26.3.\nError opening input files: I/O error'), true);
+  assert.equal(isCaptureOpenFailure('Error opening output file rtmp://...'), false);
+  assert.equal(isCaptureOpenFailure(''), false);
 });

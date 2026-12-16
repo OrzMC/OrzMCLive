@@ -98,3 +98,11 @@ function parseBitrateKbps(value) {
   const match = /^([\d.]+)\s*kbits\/s$/.exec(value.trim());
   return match ? Number(match[1]) : null;
 }
+
+/**
+ * ffmpeg reports a stale/invalid gdigrab window title as "Error opening input file title=...".
+ * Retrying the same title can never succeed; the host must re-detect the window title instead.
+ */
+export function isCaptureOpenFailure(stderr) {
+  return /Error opening input file/i.test(String(stderr ?? ''));
+}

@@ -1,6 +1,6 @@
 # ADR-0010：L4 72 小时长稳的执行形态与分片规则
 
-- Status: PROPOSED（推荐方案 C，待用户批准）
+- Status: ACCEPTED（2026-12-15 用户确认：方案 C + Live API；D-04 观众端采用独立机器探针 a）
 - Date: 2026-12-12
 - Owners: OrzMC
 - 关联：[ADR-0005](0005-streaming-health-and-acceptance.md)、[P1 验证计划](../architecture/p1-streaming-validation.md)、[直播机验收清单](../operations/host-acceptance-checklist.md)

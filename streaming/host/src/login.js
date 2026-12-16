@@ -15,7 +15,7 @@ export const DEFAULT_LOGIN_PROMPTS = Object.freeze([
   /please\s+login\s+with\s+\/login/i,
   /must\s+(?:log\s*in|login|authenticate)/i,
   /authenticate\s+before/i,
-  /请(?:先)?登录|请使用\s*\/login|登录后(?:才能|方可)/,
+  /请(?:先)?登录|请使用\s*\/login|请输入\s*\/login|输入\s*\/login\s*<密码>|登录后(?:才能|方可)/,
 ]);
 
 export const DEFAULT_LOGIN_SUCCESS = Object.freeze([

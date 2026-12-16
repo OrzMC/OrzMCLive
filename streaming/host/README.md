@@ -26,13 +26,16 @@ Minecraft 客户端（离线模式 / orzmc 工具）
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `ORZMC_CLIENT_BIN` | `orzmc` | 客户端可执行文件 |
-| `ORZMC_CLIENT_ARGS` | `client -v 26.3 -u <camera-account> -s <server>` | 启动参数；**必须填自己的账号**，占位符未替换时会拒绝启动。`-s` 需要 orzmc ≥ 2.19.0（缺省端口 25565，可用 `host:port`） |
+| `ORZMC_ACCOUNT` | 空 | 摄像机账号（用户名）。设置后会覆盖 `ORZMC_CLIENT_ARGS` 里的 `-u/--username`；若没有用户名参数则自动追加 `-u <账号>`。**推荐单独用它管理账号** |
+| `ORZMC_LOGIN_PASSWORD` | 空 | 服务器 `/login` 密码（AuthMe 等）。只从环境变量读取，不写 argv/日志/子进程；未配置且服务器要求登录时会阻止开播 |
+| `ORZMC_CLIENT_ARGS` | `client -v 26.3 -u <camera-account>` | 其余启动参数（版本、服务器地址、内存等）；占位符未替换且未设置 `ORZMC_ACCOUNT` 时会拒绝启动。`-s`/`--server` 需要 orzmc ≥ 2.19.0（缺省端口 25565，可用 `host:port`） |
 | `BROADCAST_ARGS` | `--live-api --supervise --capture window --title "Minecraft*" --fps 30 --bitrate 6000k --privacy unlisted` | 传给推流 CLI |
 | `CLIENT_READY_DELAY_MS` | `30000` | 客户端启动后等待多久再开始推流（离线登录 + 进服） |
 | `CLIENT_RESTART_DELAY_MS` | `15000` | 客户端重启前的等待 |
 | `BROADCAST_RESTART_DELAY_MS` | `5000` | 推流重启前的等待 |
 | `MAX_CLIENT_RESTARTS` | `5` | 30 分钟窗口内允许的客户端重启次数，超过则退出（交给外层拉起） |
 | `HOST_OUT` | 空 | 可选：把 runner 事件写成 JSONL |
+| `ORZMC_CLIENT_LOG` | 空 | 客户端日志路径；默认推导 `~/minecraft/versions/<版本>/client/logs/latest.log` |
 | `YOUTUBE_CLIENT_ID` / `_SECRET` / `_REFRESH_TOKEN` | 空 | Live API 模式需要（见 [BYO 配置](../../docs/operations/byo-oauth-setup.md)） |
 | `BROADCAST_INGEST_URL` | 空 | 只推固定码时使用；Live API 模式不需要 |
 
@@ -40,12 +43,14 @@ Minecraft 客户端（离线模式 / orzmc 工具）
 
 ```bash
 export ORZMC_CLIENT_BIN=orzmc
-export ORZMC_CLIENT_ARGS='client -v 26.3 -u camera_bot'
+export ORZMC_ACCOUNT='camera_bot'
+export ORZMC_CLIENT_ARGS='client -v 26.3 -s example.org'
+export ORZMC_LOGIN_PASSWORD='<本机填写，不要入库>'
 ```
 
+> 账号（`ORZMC_ACCOUNT`）与密码（`ORZMC_LOGIN_PASSWORD`）分开管理，方便换账号或轮换密码而不改启动参数。
 > 离线模式下**用户名就是账号身份**：请使用专用摄像机账号，不要用玩家账号。
-> 如果目标服务器需要显式地址且 `orzmc` 支持 `--server`，把 `--server <host>` 一并写进 `ORZMC_CLIENT_ARGS`；
-> 若不支持，请在 `orzmc` 自己的配置里设置服务器地址。
+> 服务器地址用 `ORZMC_CLIENT_ARGS` 里的 `-s/--server <host>[:port]`；`ORZMC_ACCOUNT` 优先于参数里的 `-u/--username`。
 
 ## 2.4 `orzmc client` 是启动器，不是游戏进程
 
@@ -185,3 +190,79 @@ orzmc client -v 26.3 -u <camera-account> -s <server> --connect-mode legacy   # �
 - 人工登录一次（AuthMe 的 session 在有效期内重进免登录，实测有效，但会过期）
 
 因此无人值守的剩余风险是 **session 过期后需要重新 /login**。
+
+## 8. 自动登录门禁（ADR-0011，必须先登录再开播）
+
+服务器要求 `/login`（AuthMe 等）时，宿主要在**开始推流之前**完成登录；未登录或登录失败时
+**不得开播**，避免登录提示甚至输入的密码出现在直播画面里。门禁实现在 `startBroadcast` 之前，
+每次客户端重启都会重新执行。
+
+| 环境变量 | 默认 | 说明 |
+|---|---|---|
+| `ORZMC_LOGIN_PASSWORD` | 空 | 摄像机账号密码。只从环境变量读，不写 argv/日志/事件；不会传给客户端与 ffmpeg 子进程 |
+| `ORZMC_CLIENT_LOG` | 自动推导 | 客户端 `latest.log` 路径；默认 `~/minecraft/versions/<版本>/client/logs/latest.log` |
+| `ORZMC_REQUIRE_MANUAL_LOGIN` | `0` | 设为 `1` 时不注入键盘，等待人工登录成功后再开播（回退方案 D） |
+| `ORZMC_LOGIN_PROMPT_GRACE_MS` | `6000` | 进服后等待登录提示出现的窗口；没有提示视为无需登录 |
+| `ORZMC_LOGIN_TIMEOUT_MS` | `60000` | 自动登录总超时 |
+| `ORZMC_LOGIN_MANUAL_TIMEOUT_MS` | `600000` | 人工登录等待超时 |
+
+流程与事件：
+
+1. 客户端启动 → 自动进服 → 宿主等待游戏态标题 → 读取 `latest.log` 自本次启动的内容。
+2. 命中登录提示（`请输入 /login <密码> 来登录` 等）→ 写 `login-required`。
+3. 有密码时调用 `scripts/send-login.ps1`：从环境变量取密码，用 `SendInput` 向游戏窗口输入
+   `/login <密码>`（密码不经命令行参数）；`login-attempt` 最多 3 次。
+4. 见到 `登录成功` → `login-ok` → 才开始检测可抓取窗口并启动推流。
+5. 没有配置密码且出现提示 → `login-failed reason=password-missing`，打印 `login-blocked-broadcast` 并停止，
+   **不启动推流**；`ORZMC_REQUIRE_MANUAL_LOGIN=1` 时等待人工登录成功。
+6. 提示一直不出现（无需登录的服务器）→ `login-not-required`，正常开播。
+
+安全约定：`ORZMC_LOGIN_PASSWORD` 只保存在宿主进程环境里；`run.mjs` 启动客户端与推流子进程时会
+删除该变量；`send-login.ps1` 不打印也不写盘。`host.env.ps1` 已被 gitignore，密码写在那里即可：
+
+```powershell
+$env:ORZMC_LOGIN_PASSWORD = "你的摄像机账号密码"
+```
+
+> 键盘注入依赖已登录的桌面前台会话；agent/服务会话下 Windows 可能忽略注入，需要在真实桌面会话验证。
+
+## 9. L4 长稳状态（ADR-0010 方案 C + Live API）
+
+设置 `HOST_L4_STATE` 后启用跨运行状态文件；不设置时行为与以前完全一致。
+
+| 环境变量 | 默认 | 说明 |
+|---|---|---|
+| `HOST_L4_STATE` | 空 | 状态文件路径（如 `%TEMP%\orzmc-l4-state.json`）；设置即启用 |
+| `HOST_L4_RUN_ID` | 按日期生成 | 新运行的 runId；复用已有状态文件时必须与文件里的 runId 一致 |
+| `HOST_PLANNED_HOURS` | `72` | 计划时长；到期后不再启动新 broadcast（退出码 0） |
+| `HOST_L4_DAILY_LIMIT` | `3` | 每日开播次数上限；重启预算 = 上限 × 天数（72h 默认 9） |
+
+行为：
+- 每个 broadcast 启动为一个 segment；结束时从 `HOST_OUT` JSONL 切片聚合采样、平台健康、`broadcastId`、`capture` 并原子写盘。
+- 宿主被强杀留下的未闭合 segment 在下次启动时关闭为 `unknown` 并记录 `unclosed-segment` 故障。
+- 重启预算耗尽 → `l4-budget-exhausted`，拒绝启动广播（退出码 1，L4 判失败）。
+- 事件：`l4-state-created` / `l4-state-loaded` / `l4-segment-begin` / `l4-segment-end` / `l4-unclosed-closed` / `l4-window-elapsed` / `l4-budget-exhausted`。
+
+长跑时给每个 segment 使用独立的 JSONL（或统一 `HOST_OUT` 也兼容，统计按 segment 起始偏移切片），结束后：
+
+```bash
+node streaming/broadcast/scripts/summarize-jsonl.mjs --merge <state.json> segment1.jsonl segment2.jsonl
+```
+
+输出包含 runId、计划/累计在线、可用性、重启预算、结论、逐段起止时间/结束原因/采样/平台健康/broadcastId、观察到的故障，以及各分段 JSONL 报告。
+
+## 10. 掉线期间的直播连续性（standby 画面）
+
+宿主把**广播进程**与**客户端生命周期**解耦：整场运行只有一个 broadcast 进程，客户端掉线/重启时通过控制文件切换输入源，而不是停推流重开：
+
+1. 进入游戏并登录成功 → 控制文件写 `{ mode: "game", title: "<游戏窗口标题>" }`。
+2. 客户端日志命中掉线行（`Client disconnected with reason` 等）→ **立即**写 `{ mode: "standby", image: "<standby image>" }`，
+   推流切到 1080p 重连提示图（`streaming/broadcast/assets/reconnecting-1080p.png`），RTMP 会话不中断。
+3. 20 秒内客户端回到游戏 → 切回游戏窗口；否则重启客户端 → 重新进服 → 登录门禁 → 抓取探测通过 → 切回新窗口标题。
+4. 切源时 ffmpeg 会重启一次输入（约 1–2 秒空档），期间同一广播/同一观看链接保持。
+
+相关配置：
+- `HOST_STANDBY_IMAGE`：可选，覆盖默认 standby 图路径。
+- broadcast CLI 新增 `--control-file <file>` 与 `--capture image --path <png>`（由宿主自动使用）。
+- supervisor 对 `source-changed` 立即重启 ffmpeg，不消耗重启预算；L4 segment 跟随广播进程，所以客户端掉线不会新增 segment 或消耗广播次数。
+- 适用于固定直播码与 Live API 两种模式（Live API 的 live session 不退出，不再新建广播）。

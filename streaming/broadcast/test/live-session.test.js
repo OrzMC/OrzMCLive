@@ -68,3 +68,21 @@ test('deletes the orphan stream when the broadcast cannot be created', async () 
   assert.deepEqual(api.calls.deletedBroadcasts, [], 'no broadcast was created');
   assert.ok(events.includes('stream-deleted-orphan'));
 });
+
+test('polls platform health while the push is running as well as after it stops', async () => {
+  const api = mockApi();
+  const events = [];
+  await runLiveSession({
+    api,
+    push: async () => {
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, 30));
+      return { reason: 'ended', code: 0 };
+    },
+    title: 't',
+    healthIntervalMs: 5,
+    onEvent: (event) => events.push(event),
+  });
+  const health = events.filter((event) => event.event === 'health');
+  assert.ok(health.some((event) => event.phase === 'during' && event.health === 'good'));
+  assert.ok(health.some((event) => event.phase === 'final'));
+});

@@ -1,6 +1,6 @@
 # ADR-0011：无人值守的服务器登录（`/login`）
 
-- Status: PROPOSED（推荐方案 A + D 回退，待用户批准）
+- Status: ACCEPTED（用户 2026-12-15 批准 A + D 回退；附加硬性要求：必须在密码输入完成、确认登录成功后才允许开播，避免登录提示或密码进入直播画面）
 - Date: 2026-12-12
 - Owners: OrzMC
 - 关联：[ADR-0006](0006-capture-and-push-route.md)、[ADR-0009](0009-credentials-and-host-boundaries.md)、[直播机验收清单](../operations/host-acceptance-checklist.md)
@@ -62,6 +62,16 @@
 - 密码以环境变量形式存在于直播机上，属于本机凭证，符合 ADR-0009 的 BYO 边界；
   但**不能**写进 `host.env.example`、文档示例或任何提交。
 - 若未来允许改服务端，方案 E 会显著简化流程，届时可用 ADR 替换本方案。
+
+## 实现备注（2026-12-15）
+
+- 真实服务器日志中的登录提示为 `请输入 /login <密码> 来登录` 与 `请登录后继续游戏。输入 /login <密码>`，
+  成功为 `登录成功`；`login.js` 的默认提示正则已补齐并用真实日志行做了离线测试。
+- 未登录时服务器每 10 秒重复提示，画面仍可采集但账号功能受限；人工登录后 AuthMe session
+  有效期内重启客户端不再提示。`login.js` 已按“提示只出现一次也按时间重试”的方式实现。
+- 已批准：选项 A + D 回退；已接入 `run.mjs`（登录门禁在 `startBroadcast` 之前，失败/缺密码时阻止开播）。待直播机配置 `ORZMC_LOGIN_PASSWORD` 后做正向实测。
+- 实测时密码只经 `ORZMC_LOGIN_PASSWORD` 注入 `host.env.ps1`（不入库），不要在聊天/文档中出现。
+- 账号与密码分开由环境变量管理：`ORZMC_ACCOUNT` 管理摄像机账号（覆盖 `ORZMC_CLIENT_ARGS` 的 `-u/--username`），`ORZMC_LOGIN_PASSWORD` 管理 `/login` 密码；换账号或轮换密码无需改启动参数。
 
 ## Validation
 

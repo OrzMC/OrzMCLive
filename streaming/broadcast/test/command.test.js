@@ -191,3 +191,37 @@ test('x264 keeps level 4.1 at 30fps and reports the CBR settings', () => {
   assert.equal(summary.video.encoder, 'x264');
   assert.equal(summary.video.rateControl, 'cbr');
 });
+
+test('validates YouTube official bitrate ranges for the live profile', async () => {
+  const { parseBitrateKbps, validateYouTubeEncoding } = await import('../src/command.js');
+  assert.equal(parseBitrateKbps('6000k'), 6000);
+  assert.equal(parseBitrateKbps('6M'), 6000);
+  assert.equal(parseBitrateKbps('6000000'), 6000);
+  assert.equal(parseBitrateKbps('nope'), null);
+
+  assert.equal(validateYouTubeEncoding({ resolution: '1080p', frameRate: '30fps', bitrate: '6000k' }).ok, true);
+  assert.equal(validateYouTubeEncoding({ resolution: '1080p', frameRate: '30fps', bitrate: '4000k' }).ok, true);
+  const tooHigh = validateYouTubeEncoding({ resolution: '1080p', frameRate: '30fps', bitrate: '9000k' });
+  assert.equal(tooHigh.ok, false);
+  assert.equal(tooHigh.reason, 'outside-official-range');
+  const tooLow = validateYouTubeEncoding({ resolution: '1080p', frameRate: '30fps', bitrate: '2500k' });
+  assert.equal(tooLow.ok, false);
+  assert.equal(validateYouTubeEncoding({ resolution: '1080p', frameRate: '60fps', bitrate: '9000k' }).ok, true);
+  assert.equal(validateYouTubeEncoding({ resolution: '720p', frameRate: '30fps', bitrate: '2500k' }).ok, true);
+});
+
+test('image capture loops a still image at the requested frame rate', async () => {
+  const { buildPushCommand } = await import('../src/command.js');
+  const { args, summary } = buildPushCommand({
+    capture: { kind: 'image', path: 'standby.png' },
+    video: { fps: 30, bitrate: '6000k' },
+    audio: null,
+    ingestUrl: 'rtmp://127.0.0.1:1935/live/x',
+  });
+  const joined = args.join(' ');
+  assert.ok(joined.includes('-loop 1'));
+  assert.ok(joined.includes('-framerate 30'));
+  assert.ok(joined.includes('-i standby.png'));
+  assert.deepEqual(summary.capture, { kind: 'image', path: 'standby.png' });
+  assert.ok(joined.includes('anullsrc'), 'standby keeps an audio track for YouTube');
+});

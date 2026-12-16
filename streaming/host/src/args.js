@@ -31,3 +31,26 @@ export function splitArgs(input) {
   if (hasToken || current) args.push(current);
   return args;
 }
+
+/**
+ * Injects the camera account into the client args so the account lives in its own environment
+ * variable (`ORZMC_ACCOUNT`) instead of being duplicated inside ORZMC_CLIENT_ARGS.
+ * Replaces an existing `-u/--username/--username=` value, or appends `-u <username>` if absent.
+ */
+export function applyUsernameArg(args, username) {
+  if (typeof username !== 'string' || username.trim() === '') return args;
+  const account = username.trim();
+  const copy = [...args];
+  for (let i = 0; i < copy.length; i += 1) {
+    if ((copy[i] === '-u' || copy[i] === '--username') && i + 1 < copy.length) {
+      copy[i + 1] = account;
+      return copy;
+    }
+    if (copy[i].startsWith('--username=')) {
+      copy[i] = `--username=${account}`;
+      return copy;
+    }
+  }
+  copy.push('-u', account);
+  return copy;
+}

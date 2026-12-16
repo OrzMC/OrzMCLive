@@ -6,18 +6,20 @@
  *   node scripts/check-host.mjs
  *   node scripts/check-host.mjs --json
  */
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { diagnoseHost, formatHostReport } from '../src/host-check.js';
 
 const json = process.argv.includes('--json');
 
 function exec(command, args) {
-  try {
-    const stdout = execFileSync(command, args, { encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] });
-    return { ok: true, stdout: String(stdout), stderr: '' };
-  } catch (error) {
-    return { ok: false, stdout: String(error?.stdout ?? ''), stderr: String(error?.stderr ?? '') };
-  }
+  // spawnSync captures stderr even on exit code 0: `ffmpeg -list_devices` prints the device list to
+  // stderr and exits 0, so the old execFileSync success path lost every audio device.
+  const result = spawnSync(command, args, { encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] });
+  return {
+    ok: !result.error && result.status === 0,
+    stdout: String(result.stdout ?? ''),
+    stderr: String(result.stderr ?? ''),
+  };
 }
 
 function detectSession() {

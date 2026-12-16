@@ -1,6 +1,6 @@
 # 无人值守直播运行手册（YouTube 单平台 / ffmpeg）
 
-更新日期：2026-12-08  
+更新日期：2026-12-15
 状态：L2 已验证（本地回环）；真实 YouTube 推流等待 stream key 与直播机信息  
 关联：[ADR-0006](../decisions/0006-capture-and-push-route.md)、[P1 验证计划](../architecture/p1-streaming-validation.md)
 
@@ -147,11 +147,11 @@ cd streaming/lab && ./local-recovery.sh
 
 | 环节 | 状态 |
 |---|---|
-| Minecraft 客户端自动登录并进入服务器 | 需要账号方式（离线/正版）、服务器地址、启动器；未实现 |
+| Minecraft 客户端自动登录并进入服务器 | 自动进服已由 `orzmc client -s` 支持；`/login` 门禁已实现（ADR-0011，必须先登录成功再开播），需在 `host.env.ps1` 配置 `ORZMC_LOGIN_PASSWORD`，待直播机正向实测 |
 | 客户端崩溃自动重启 | 可交给 systemd/NSSM 的进程守护，但需确定启动命令 |
 | 告警通道（webhook/邮件） | 未实现；当前只有退出码与 JSONL |
-| YouTube Live API 自动建流/自动切换 | 未实现；当前依赖 Studio 的持久流 + 自动开始 |
-| 观众端自动探测 | `streaming/viewer` 已可手工执行；尚未接入定时任务 |
+| YouTube Live API 自动建流/自动切换 | 已实现（`--live-api`：建流、绑定、自动开播、完成、健康读取、清理） |
+| 观众端自动探测 | `streaming/viewer` 已可手工执行；定时接入待 D-04 决策 |
 
 ## 9. L3 冒烟尝试记录（2026-12-11）
 

@@ -2,8 +2,10 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { buildPushCommand, YOUTUBE_INGEST } from './command.js';
-import { DEFAULT_BROADCAST_THRESHOLDS, evaluateBroadcast, parseProgressBlock } from './progress.js';
+import { buildPushCommand, validateYouTubeEncoding, YOUTUBE_INGEST } from './command.js';
+import { captureFromControl, readControlFile, sourceKey } from './control.js';
+import { DEFAULT_BROADCAST_THRESHOLDS, evaluateBroadcast, isCaptureOpenFailure, parseProgressBlock } from './progress.js';
+import { buildLiveTitle } from './title.js';
 import { DEFAULT_BACKOFF, supervise } from './supervisor.js';
 import { createYouTubeLiveApi } from './youtube-live.js';
 import { runLiveSession } from './live-session.js';
@@ -17,9 +19,10 @@ Options:
   --dry-run                  Print the ffmpeg argv (stream key redacted) and exit (default)
   --execute                  Run ffmpeg once; requires BROADCAST_INGEST_URL
   --supervise                Run ffmpeg under the restart supervisor (unattended mode)
-  --capture <kind>           desktop | window | lavfi | file (default lavfi)
+  --capture <kind>           desktop | window | lavfi | file | image (default lavfi)
   --title <window title>     Window title for --capture window (Windows gdigrab)
-  --path <file>              Media path for --capture file
+  --path <file>              Media path for --capture file/image
+  --control-file <file>      Host-controlled source file (game window / standby image)
   --fps <n>                  Video frame rate (default 30)
   --bitrate <rate>           Video bitrate (default 4000k)
   --audio <kind>             none | lavfi | device | desktop | avfoundation (default none)
@@ -43,6 +46,7 @@ Options:
   --max-runtime <seconds>    Stop the session after N seconds (clean end, code 0)
   --degraded-restart <n>     Restart after N consecutive degraded samples (default 3)
   --max-restarts <n>         Give up after N restarts inside the window (default 5)
+  --health-interval <ms>     Poll platform health while pushing (default 60000; 0 disables)
 
 Environment:
   BROADCAST_INGEST_URL       Full ingest URL including the stream key (never argv)
@@ -76,6 +80,7 @@ function parseArgs(argv) {
       options.capture = { kind: rest.shift() };
     } else if (arg === '--title') options.capture.title = rest.shift();
     else if (arg === '--path') options.capture.path = rest.shift();
+    else if (arg === '--control-file') options.controlFile = rest.shift();
     else if (arg === '--fps') {
       // The capture side needs the same rate, otherwise gdigrab keeps grabbing 30fps and the encoder
       // duplicates frames to reach --fps (which looks stuttery, not smoother).
@@ -103,11 +108,12 @@ function parseArgs(argv) {
     else if (arg === '--max-runtime') options.maxRuntimeSeconds = Number(rest.shift());
     else if (arg === '--degraded-restart') options.degradedRestart = Number(rest.shift());
     else if (arg === '--max-restarts') options.maxRestarts = Number(rest.shift());
+    else if (arg === '--health-interval') options.healthIntervalMs = Number(rest.shift());
     else throw new Error(`Unknown argument: ${arg}`);
   }
   if (options.help) return options;
   if (options.capture.kind === 'window' && !options.capture.title) throw new Error('--capture window requires --title');
-  if (options.capture.kind === 'file' && !options.capture.path) throw new Error('--capture file requires --path');
+  if ((options.capture.kind === 'file' || options.capture.kind === 'image') && !options.capture.path) throw new Error(`--capture ${options.capture.kind} requires --path`);
   if (!Number.isFinite(options.video.fps) || options.video.fps <= 0) throw new Error('--fps must be positive');
   if (typeof options.video.bitrate !== 'string' || options.video.bitrate.trim() === '') {
     throw new Error('--bitrate must be a non-empty rate such as 2500k');
@@ -115,6 +121,7 @@ function parseArgs(argv) {
   if (options.maxRuntimeSeconds !== undefined && !(options.maxRuntimeSeconds > 0)) throw new Error('--max-runtime must be positive');
   if (!(options.degradedRestart >= 1)) throw new Error('--degraded-restart must be >= 1');
   if (!(options.maxRestarts >= 0)) throw new Error('--max-restarts must be >= 0');
+  if (options.healthIntervalMs !== undefined && !(options.healthIntervalMs >= 0)) throw new Error('--health-interval must be >= 0');
   const kinds = ['none', 'lavfi', 'device', 'desktop', 'avfoundation'];
   if (!kinds.includes(options.audioKind)) {
     throw new Error(`--audio must be one of ${kinds.join(', ')}`);
@@ -171,9 +178,7 @@ function listAudioDevices() {
 }
 
 function liveTitle(options) {
-  if (options.liveTitle) return options.liveTitle;
-  const kind = options.capture.kind === 'window' ? `window:${options.capture.title}` : options.capture.kind;
-  return `OrzMC ${kind} ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`;
+  return buildLiveTitle({ capture: options.capture, liveTitle: options.liveTitle });
 }
 
 const YOUTUBE_INGEST_HOST = 'a.rtmps.youtube.com';
@@ -213,6 +218,19 @@ async function runLiveMode(options) {
     console.error('Step-by-step guide: docs/operations/byo-oauth-setup.md');
     process.exitCode = 3;
     return;
+  }
+
+  const encoding = validateYouTubeEncoding({
+    resolution: options.liveResolution,
+    frameRate: options.liveFrameRate,
+    bitrate: options.video.bitrate,
+  });
+  if (encoding.checked && !encoding.ok) {
+    console.error(`bitrate ${options.video.bitrate} is outside YouTube's recommended range for ${encoding.key} (${encoding.minKbps}-${encoding.maxKbps} kbps)`);
+    emitEvent(options, {
+      event: 'settings-warning',
+      message: `bitrate ${options.video.bitrate} outside official range ${encoding.minKbps}-${encoding.maxKbps} kbps for ${encoding.key}`,
+    });
   }
 
   const api = createYouTubeLiveApi(credentials);
@@ -258,6 +276,7 @@ async function runLiveMode(options) {
       frameRate: options.liveFrameRate,
       deleteAfter: options.deleteAfter,
       ingestProto: options.ingestProto === 'rtmp' ? 'rtmp' : 'rtmps',
+      healthIntervalMs: options.healthIntervalMs,
       onEvent: (event) => emitEvent(options, event),
     });
     process.exitCode = result.ok ? 0 : 2;
@@ -303,6 +322,14 @@ async function emitSample(options, summary, sample, verdict) {
   await writeLine(options.out, record);
 }
 
+function resolveCapture(options) {
+  if (options.controlFile) {
+    const fromControl = captureFromControl(readControlFile(options.controlFile), { fps: options.video.fps });
+    if (fromControl) return fromControl;
+  }
+  return options.capture;
+}
+
 /**
  * Runs one ffmpeg push session. Resolves with the outcome the supervisor acts on:
  *   { reason: 'ended', code: 0 }      scheduled end (--max-runtime)
@@ -311,8 +338,9 @@ async function emitSample(options, summary, sample, verdict) {
  *   { reason: 'exit', code }          ffmpeg exited on its own
  */
 async function runPushSession({ options, ingestUrl, attempt, state }) {
+  const capture = resolveCapture(options);
   const { args, summary } = buildPushCommand({
-    capture: options.capture,
+    capture,
     video: options.video,
     audio: options.audio,
     ingestUrl,
@@ -326,6 +354,22 @@ async function runPushSession({ options, ingestUrl, attempt, state }) {
   });
   state.child = child;
   state.attempt = attempt;
+
+  // Watch the host's control file: a source change switches the capture input without restarting
+  // the outer live session (same broadcast / watch link).
+  let endedBySourceChange = false;
+  let sourceTimer = null;
+  if (options.controlFile) {
+    const initialKey = sourceKey(capture);
+    sourceTimer = setInterval(() => {
+      const nextKey = sourceKey(resolveCapture(options));
+      if (nextKey !== initialKey) {
+        endedBySourceChange = true;
+        if (state.child) state.child.kill('SIGTERM');
+      }
+    }, 500);
+    sourceTimer.unref?.();
+  }
 
   let buffer = '';
   let previous = null;
@@ -396,14 +440,22 @@ async function runPushSession({ options, ingestUrl, attempt, state }) {
 
   const code = await new Promise((resolvePromise) => child.on('close', resolvePromise));
   if (runtimeTimer) clearTimeout(runtimeTimer);
+  if (sourceTimer) clearInterval(sourceTimer);
   state.child = null;
 
   if (state.stopped) return { reason: 'stopped' };
   if (endedByRuntime) return { reason: 'ended', code: 0 };
   if (endedByDegraded) return { reason: 'degraded' };
+  if (endedBySourceChange) return { reason: 'source-changed' };
   if (code !== 0) {
     const signed = typeof code === 'number' && code > 0x7fffffff ? code - 0x100000000 : code;
     console.error(`ffmpeg exited with code ${signed}: ${redactSecrets(stderrTail, ingestUrl).split('\n').slice(-3).join(' | ')}`);
+    if (isCaptureOpenFailure(stderrTail)) {
+      if (options.controlFile && sourceKey(resolveCapture(options)) !== sourceKey(capture)) {
+        return { reason: 'source-changed' };
+      }
+      return { reason: 'capture-error', code: signed };
+    }
   }
   return { reason: code === 0 ? 'ended' : 'exit', code };
 }

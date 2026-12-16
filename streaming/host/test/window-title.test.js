@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasTitleArg, replaceTitleArg } from '../src/window-title.js';
+import { hasTitleArg, isInGameTitle, replaceTitleArg } from '../src/window-title.js';
 
 test('replaces an existing --title value', () => {
   const args = ['--live-api', '--supervise', '--capture', 'window', '--title', 'Minecraft 26.3', '--fps', '30'];
@@ -16,4 +16,11 @@ test('leaves args untouched when there is no --title or no detected title', () =
   assert.deepEqual(replaceTitleArg(['--title', 'x'], null), ['--title', 'x']);
   assert.equal(hasTitleArg(args), false);
   assert.equal(hasTitleArg(['--title', 'x']), true);
+});
+
+test('distinguishes the main-menu title from an in-game window title', () => {
+  assert.equal(isInGameTitle('Minecraft 26.3'), false);
+  assert.equal(isInGameTitle('Minecraft 26.3 - Multiplayer (3rd-party Server)'), true);
+  assert.equal(isInGameTitle('Minecraft 26.3 - Singleplayer'), true);
+  assert.equal(isInGameTitle(null), false);
 });

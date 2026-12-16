@@ -138,6 +138,9 @@ function captureArgs(capture, platform = process.platform, sharedAudio = null) {
       return ['-re', '-f', 'lavfi', '-i', capture.input ?? 'testsrc=size=1280x720:rate=30'];
     case 'file':
       return ['-re', '-stream_loop', String(capture.loop ?? -1), '-i', capture.path];
+    case 'image':
+      // Still image used as the standby screen while the Minecraft client reconnects.
+      return ['-loop', '1', '-framerate', String(fps), '-i', capture.path];
     default:
       throw new Error(`unsupported capture.kind: ${capture.kind}`);
   }
@@ -224,9 +227,54 @@ function desktopAudio(audio, platform) {
 function describeCapture(capture) {
   if (capture.kind === 'window') return { kind: 'window', title: capture.title };
   if (capture.kind === 'file') return { kind: 'file', path: capture.path };
+  if (capture.kind === 'image') return { kind: 'image', path: capture.path };
   return { kind: capture.kind };
 }
 
 function positive(value, fallback) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+/**
+ * YouTube Live recommended video bitrate ranges (kbps), from the platform's live encoder settings.
+ * 1080p30 = 3000–6000 kbps (current host profile); 1080p60 = 4500–9000 kbps.
+ */
+export const YOUTUBE_VIDEO_BITRATE_KBPS = Object.freeze({
+  '2160p30': [13000, 34000], '2160p60': [20000, 51000],
+  '1440p30': [6000, 13000], '1440p60': [9000, 18000],
+  '1080p30': [3000, 6000], '1080p60': [4500, 9000],
+  '720p30': [1500, 4000], '720p60': [2250, 6000],
+  '480p30': [500, 2000], '480p60': [750, 3000],
+  '360p30': [400, 1000], '360p60': [600, 1500],
+  '240p30': [300, 700],
+});
+
+/** Parses `6000k` / `6M` / `6000000` into kbps; returns null for unrecognised values. */
+export function parseBitrateKbps(value) {
+  const match = /^(\d+(?:\.\d+)?)([kKmM]?)$/.exec(String(value ?? '').trim());
+  if (!match) return null;
+  const amount = Number(match[1]);
+  const unit = match[2].toLowerCase();
+  if (unit === 'm') return amount * 1000;
+  if (unit === 'k') return amount;
+  return amount / 1000;
+}
+
+export function validateYouTubeEncoding({ resolution = '1080p', frameRate = '30fps', bitrate } = {}) {
+  const fps = Number(String(frameRate).replace(/fps$/i, ''));
+  const key = `${resolution}${Number.isFinite(fps) ? fps : 30}`;
+  const range = YOUTUBE_VIDEO_BITRATE_KBPS[key];
+  const kbps = parseBitrateKbps(bitrate);
+  if (!range) return { ok: true, key, kbps, checked: false };
+  if (kbps === null) return { ok: false, key, kbps, minKbps: range[0], maxKbps: range[1], checked: true, reason: 'bitrate-unparseable' };
+  const ok = kbps >= range[0] && kbps <= range[1];
+  return {
+    ok,
+    key,
+    kbps,
+    minKbps: range[0],
+    maxKbps: range[1],
+    checked: true,
+    reason: ok ? null : 'outside-official-range',
+  };
 }

@@ -18,20 +18,27 @@
  * The client is started with an argv array (never a shell string), so a config value cannot turn
  * into a shell injection.
  */
-import { execFileSync, spawn } from 'node:child_process';
-import { appendFile } from 'node:fs/promises';
-import { existsSync, unlinkSync, writeFileSync } from 'node:fs';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { appendFileSync, existsSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { promisify } from 'node:util';
 import { createHostRunner } from '../src/client-runner.js';
-import { splitArgs } from '../src/args.js';
-import { hasTitleArg, replaceTitleArg } from '../src/window-title.js';
+import { applyUsernameArg, splitArgs } from '../src/args.js';
+import { hasTitleArg, isInGameTitle, replaceTitleArg } from '../src/window-title.js';
 import { waitForGameExit } from '../src/game-process.js';
+import { createLogTailer, resolveClientLogPath } from '../src/client-log.js';
+import { createLoginGate } from '../src/login-gate.js';
+import { createL4Tracker } from '../src/l4-host.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BROADCAST_CLI = resolve(HERE, '../../broadcast/src/cli.js');
+const LOGIN_SCRIPT = join(HERE, 'send-login.ps1');
+const STREAM_CONTROL = join(tmpdir(), `orzmc-stream-control-${process.pid}.json`);
+const STANDBY_IMAGE = process.env.HOST_STANDBY_IMAGE || resolve(HERE, '../../broadcast/assets/reconnecting-1080p.png');
+const execFileAsync = promisify(execFile);
 const OUT = process.env.HOST_OUT;
 
 const CLIENT_BIN = process.env.ORZMC_CLIENT_BIN ?? 'orzmc';
@@ -42,7 +49,26 @@ const BROADCAST_ARGS_RAW = process.env.BROADCAST_ARGS
 function log(event) {
   const record = { at: new Date().toISOString(), type: 'host-event', ...event };
   console.log(JSON.stringify(record));
-  if (OUT) void appendFile(OUT, JSON.stringify(record) + '\n', 'utf8');
+  // Synchronous append: concurrent appendFile calls lost login-blocked events at process exit, and
+  // the JSONL is the audit trail for the pre-broadcast login gate.
+  if (OUT) {
+    try { appendFileSync(OUT, JSON.stringify(record) + '\n', 'utf8'); } catch { /* logging must not kill the host */ }
+  }
+}
+
+// Writes the source control file consumed by the long-lived broadcast process. Switching between
+// the game window and the standby image does not restart the RTMP/live session, so the YouTube
+// broadcast/watch link stays continuous while the Minecraft client reconnects.
+let streamControlState = null;
+function writeStreamControl(payload) {
+  const next = payload.mode === 'game'
+    ? { mode: 'game', title: payload.title }
+    : { mode: 'standby', image: STANDBY_IMAGE };
+  const key = JSON.stringify(next);
+  if (key === streamControlState) return;
+  streamControlState = key;
+  try { writeFileSync(STREAM_CONTROL, key, 'utf8'); } catch { /* best effort */ }
+  log({ event: 'stream-control', mode: next.mode, title: next.title ?? undefined });
 }
 
 /**
@@ -127,6 +153,20 @@ function waitForWindowTitle({ timeoutMs = 120_000, intervalMs = 2_000 } = {}) {
   });
 }
 
+/** Waits until the window title shows that the client actually joined a world/server. */
+function waitForInGameTitle({ timeoutMs = 90_000, intervalMs = 2_000 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  return new Promise((resolvePromise) => {
+    const attempt = () => {
+      const title = detectWindowTitle();
+      if (isInGameTitle(title)) { resolvePromise(title); return; }
+      if (Date.now() > deadline) { resolvePromise(null); return; }
+      setTimeout(attempt, intervalMs);
+    };
+    attempt();
+  });
+}
+
 /** PIDs of the actual game processes (the launcher exits, the JVM keeps running). */
 function detectGameProcesses() {
   try {
@@ -162,7 +202,10 @@ function stopGameProcesses() {
 }
 
 function spawnTracked(command, args, label) {
-  const child = spawn(command, args, { stdio: 'inherit', env: process.env });
+  // Never hand the login password to the game client or ffmpeg: only the login script needs it.
+  const childEnv = { ...process.env };
+  delete childEnv.ORZMC_LOGIN_PASSWORD;
+  const child = spawn(command, args, { stdio: 'inherit', env: childEnv });
   log({ event: 'spawned', target: label, command, args: args.map((arg) => (arg.length > 60 ? arg.slice(0, 57) + '...' : arg)) });
   const exited = new Promise((resolvePromise) => {
     child.on('close', (code, signal) => {
@@ -191,11 +234,13 @@ function spawnTracked(command, args, label) {
 }
 
 let stopped = false;
+let stopReason = null;
 let releaseStop;
 const stopPromise = new Promise((resolvePromise) => { releaseStop = resolvePromise; });
 const stop = (reason = 'signal') => {
   if (stopped) return;
   stopped = true;
+  stopReason = reason;
   log({ event: 'stopping', message: 'stopping host runner', reason });
   releaseStop?.(reason);
 };
@@ -210,7 +255,10 @@ if (Number.isFinite(maxRuntimeMs) && maxRuntimeMs > 0) {
 process.on('SIGINT', () => stop('SIGINT'));
 process.on('SIGTERM', () => stop('SIGTERM'));
 
-const clientArgs = splitArgs(CLIENT_ARGS_RAW);
+// The camera account lives in its own env var so it can be changed without editing the arg list.
+const rawClientArgs = splitArgs(CLIENT_ARGS_RAW);
+const account = (process.env.ORZMC_ACCOUNT ?? '').trim();
+const clientArgs = account ? applyUsernameArg(rawClientArgs, account) : rawClientArgs;
 const broadcastArgs = splitArgs(BROADCAST_ARGS_RAW);
 
 if (!broadcastArgs.includes('--live-api')) {
@@ -233,10 +281,175 @@ if (clientArgs.some((arg) => /<[a-z-]+>/.test(arg))) {
 
 log({ event: 'config', clientBin: CLIENT_BIN, clientArgs, broadcastArgs });
 
+// ---------- login-before-broadcast gate (ADR-0011) ----------
+// The password must be typed BEFORE going live: never start ffmpeg while the server is still asking
+// for /login (otherwise the login prompt, or worse the typed password, would appear on stream).
+const clientLogPath = resolveClientLogPath({ env: process.env, clientArgs });
+const loginPassword = process.env.ORZMC_LOGIN_PASSWORD ?? '';
+const manualLogin = process.env.ORZMC_REQUIRE_MANUAL_LOGIN === '1';
+let loginGatePassed = false;
+let clientDisconnected = false;
+
+async function sendLoginKeys(command) {
+  if (typeof command !== 'string' || !command.startsWith('/login ')) {
+    throw new Error('unexpected login command');
+  }
+  if (process.platform !== 'win32') {
+    throw new Error('login key injection is currently implemented for Windows desktop sessions only');
+  }
+  // The script reads ORZMC_LOGIN_PASSWORD from the environment; the secret is never in argv.
+  await execFileAsync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', LOGIN_SCRIPT], {
+    timeout: 30_000,
+    env: process.env,
+    windowsHide: true,
+  });
+}
+
+async function ensureLoginBeforeBroadcast() {
+  if (loginGatePassed) return;
+  if (stopped) throw new Error('stopped before login');
+  const waitUntil = Date.now() + 10_000;
+  while (!existsSync(clientLogPath) && Date.now() < waitUntil) {
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, 500));
+  }
+  if (!existsSync(clientLogPath)) {
+    log({ event: 'login-log-missing', path: clientLogPath });
+    if (loginPassword || manualLogin) {
+      throw new Error('client log not found; refusing to start broadcast without login verification');
+    }
+    loginGatePassed = true;
+    return;
+  }
+  log({
+    event: 'login-waiting',
+    logPath: clientLogPath,
+    mode: loginPassword ? 'auto' : (manualLogin ? 'manual' : 'detect-only'),
+  });
+  const gate = createLoginGate({
+    logPath: clientLogPath,
+    password: loginPassword,
+    manual: manualLogin,
+    sendKeys: sendLoginKeys,
+    shouldStop: () => stopped,
+    onEvent: (event) => log(event),
+    options: {
+      promptGraceMs: Number(process.env.ORZMC_LOGIN_PROMPT_GRACE_MS ?? 6_000),
+      passwordTimeoutMs: Number(process.env.ORZMC_LOGIN_TIMEOUT_MS ?? 60_000),
+      manualTimeoutMs: Number(process.env.ORZMC_LOGIN_MANUAL_TIMEOUT_MS ?? 600_000),
+    },
+  });
+  const result = await gate.ensureReady();
+  if (!result.ok) {
+    if (result.reason === 'stopped') throw new Error('stopped while waiting for login');
+    log({ event: 'login-blocked-broadcast', reason: result.reason });
+    stop('login-failed');
+    throw new Error(`login did not complete before broadcast: ${result.reason}`);
+  }
+  loginGatePassed = true;
+}
+
+// ---------- L4 long-run state (ADR-0010 option C) ----------
+const l4StatePath = (process.env.HOST_L4_STATE ?? '').trim();
+const l4 = l4StatePath
+  ? createL4Tracker({ statePath: l4StatePath, env: process.env, outPath: OUT, onEvent: (event) => log(event) })
+  : null;
+if (l4) {
+  try {
+    l4.loadOrCreate();
+  } catch (error) {
+    log({ event: 'l4-state-error', message: String(error?.message ?? error) });
+    process.exit(2);
+  }
+}
+
+// ---------- persistent stream across client restarts ----------
+// One broadcast process lives for the whole host run. On a client disconnect it switches to the
+// standby image (stream stays live); after the client reconnects and login succeeds it switches
+// back to the game window. Segment/L4 lifetime follows the broadcast process, not the client.
+let activeStream = null;
+if (!existsSync(STANDBY_IMAGE)) {
+  log({ event: 'standby-image-missing', path: STANDBY_IMAGE });
+}
+writeStreamControl({ mode: 'standby' });
+
+async function stopActiveStreamHard() {
+  if (!activeStream) return;
+  const current = activeStream;
+  try { writeFileSync(current.stopFile, 'stop'); } catch { /* ignore */ }
+  const outcome = await Promise.race([
+    current.finalized.then(() => 'exited'),
+    new Promise((resolvePromise) => setTimeout(() => resolvePromise('timeout'), 20_000)),
+  ]);
+  if (outcome === 'timeout' && current.childHandle) await current.childHandle.stop();
+  activeStream = null;
+  try { if (existsSync(STREAM_CONTROL)) unlinkSync(STREAM_CONTROL); } catch { /* ignore */ }
+}
+
 const runner = createHostRunner({
   startClient: () => {
+    loginGatePassed = false;
+    clientDisconnected = false;
     const launcher = spawnTracked(CLIENT_BIN, clientArgs, 'client-launcher');
-    const exited = (async () => {
+
+    // Mid-run disconnects: the client process stays alive at the main menu, so waitForGameExit alone
+    // would never notice. Watch the client log for disconnect lines once the player is in-game; if the
+    // client does not get back in-game within 20s, end the client handle so the runner restarts it.
+    let stopMonitor = () => {};
+    let forceResolve;
+    const forced = new Promise((resolvePromise) => { forceResolve = resolvePromise; });
+    let monitorTimer = null;
+    let monitorTailer = null;
+    let armed = false;
+    let disconnectSince = 0;
+    const stopClientMonitor = () => {
+      if (monitorTimer) { clearInterval(monitorTimer); monitorTimer = null; }
+    };
+    stopMonitor = stopClientMonitor;
+    const failClient = (reason) => {
+      if (clientDisconnected) return;
+      clientDisconnected = true;
+      log({ event: 'client-disconnect-confirmed', reason });
+      stopClientMonitor();
+      stopGameProcesses();
+      forceResolve({ code: 0, outcome: 'disconnected' });
+    };
+    monitorTimer = setInterval(() => {
+      if (stopped) return;
+      if (!armed) {
+        const title = detectWindowTitle();
+        if (isInGameTitle(title)) {
+          armed = true;
+          monitorTailer = createLogTailer(clientLogPath);
+          log({ event: 'client-monitor-armed', title });
+        }
+        return;
+      }
+      if (monitorTailer) {
+        for (const line of monitorTailer.readNewLines()) {
+          if (/Client disconnected with reason|Disconnected from server|Connection lost|Lost connection/i.test(line)) {
+            if (!disconnectSince) {
+              disconnectSince = Date.now();
+              log({ event: 'client-disconnect-observed', detail: line.slice(0, 160) });
+              writeStreamControl({ mode: 'standby' });
+              l4?.addFault?.('client-disconnect', line.slice(0, 140).trim());
+            }
+          }
+        }
+      }
+      if (disconnectSince && Date.now() - disconnectSince >= 20_000) {
+        const title = detectWindowTitle();
+        if (isInGameTitle(title)) {
+          log({ event: 'client-reconnected', title });
+          writeStreamControl({ mode: 'game', title });
+          disconnectSince = 0;
+        } else {
+          failClient('left-server');
+        }
+      }
+    }, 2_000);
+    monitorTimer.unref?.();
+
+    const naturalExited = (async () => {
       const result = await launcher.exited;
       if (result.code !== 0) {
         log({ event: 'launcher-failed', code: result.code, signal: result.signal });
@@ -250,9 +463,12 @@ const runner = createHostRunner({
       log({ event: 'game-monitor-ended', outcome });
       return { code: 0, outcome };
     })();
+    naturalExited.then(() => stopClientMonitor(), () => stopClientMonitor());
+    const exited = Promise.race([naturalExited, forced]);
     return {
       exited,
       stop: async () => {
+        stopClientMonitor();
         await launcher.stop();
         stopGameProcesses();
       },
@@ -265,10 +481,12 @@ const runner = createHostRunner({
     if (!args.includes('--stop-file')) args = [...args, '--stop-file', stopFile];
     // Without --out the broadcast samples go to stdout only, and summarize-jsonl sees zero samples.
     if (process.env.HOST_OUT && !args.includes('--out')) args = [...args, '--out', process.env.HOST_OUT];
+    let captureTitle = null;
     if (hasTitleArg(broadcastArgs)) {
       // Never hand the `Minecraft*` pattern to ffmpeg: wait until the window exists and use its real title.
       const detected = await waitForWindowTitle();
       if (detected) {
+        captureTitle = detected;
         args = replaceTitleArg(args, detected);
         log({ event: 'capture-title', source: 'detected', title: detected });
       } else {
@@ -276,8 +494,26 @@ const runner = createHostRunner({
         log({ event: 'capture-title', source: 'none', title: configured, waitedMs: 120_000 });
         throw new Error(`game window not found within 120s (configured title: ${configured})`);
       }
+      // When the client is told to connect (`-s`), the main-menu title changes while joining. Pushing
+      // before that transition leaves ffmpeg with a stale exact title and it exits with
+      // "Error opening input file". Wait for the in-game title first.
+      const expectJoin = clientArgs.some((arg) => arg === '-s' || arg === '--server' || arg.startsWith('--server='));
+      if (expectJoin) {
+        const inGame = await waitForInGameTitle();
+        if (inGame) {
+          captureTitle = inGame;
+          args = replaceTitleArg(args, inGame);
+          log({ event: 'capture-title', source: 'in-game', title: inGame });
+        } else {
+          log({ event: 'capture-title', source: 'in-game-timeout', title: captureTitle });
+          // Never fall through to streaming the main menu / disconnect screen.
+          throw new Error(`client did not enter the game within timeout (title: ${captureTitle})`);
+        }
+      }
     }
-    let captureTitle = args[args.indexOf('--title') + 1] ?? null;
+    if (!captureTitle) captureTitle = args[args.indexOf('--title') + 1] ?? null;
+    if (clientDisconnected) throw new Error('client left the server; waiting for the runner to restart it');
+    await ensureLoginBeforeBroadcast();
     if (process.env.HOST_WINDOW_SIZE) {
       log({ event: 'window-resize', requested: process.env.HOST_WINDOW_SIZE, result: resizeWindow(captureTitle, process.env.HOST_WINDOW_SIZE) });
       // Resizing makes the client rebuild its window; the old title (or handle) becomes invalid and
@@ -308,21 +544,68 @@ const runner = createHostRunner({
     }
     log({ event: 'capture-ready', title: captureTitle, ready: captured });
     if (!captured) throw new Error(`capture not ready after retries: ${captureTitle}`);
-    const handle = spawnTracked(process.execPath, [BROADCAST_CLI, ...args], 'broadcast');
-    return {
-      exited: handle.exited,
+    if (activeStream && !activeStream.exitedResolved) {
+      // The broadcast process survived the client restart in standby mode: switch it back to the
+      // freshly joined game window without restarting the RTMP/live session.
+      writeStreamControl({ mode: 'game', title: captureTitle });
+      log({ event: 'stream-resumed', title: captureTitle });
+      return activeStream.handle;
+    }
+
+    writeStreamControl({ mode: 'game', title: captureTitle });
+    const l4Segment = l4 ? l4.startSegment({ at: new Date().toISOString() }) : null;
+    const spawnArgs = args.includes('--control-file') ? args : [...args, '--control-file', STREAM_CONTROL];
+    const handle = spawnTracked(process.execPath, [BROADCAST_CLI, ...spawnArgs], 'broadcast');
+    const streamRef = { handle: null, exitedResolved: false, finalized: null, stopFile, childHandle: handle };
+    let stopRequested = false;
+    const finalized = handle.exited.then(async (info) => {
+      streamRef.exitedResolved = true;
+      if (l4 && l4Segment) {
+        let endReason;
+        if (stopRequested) endReason = stopReason === 'max-runtime' ? 'scheduled' : (stopReason ? 'stopped' : 'crash');
+        else endReason = info?.code === 0 ? 'stopped' : 'crash';
+        try {
+          l4.endSegmentFor({
+            segmentInfo: l4Segment,
+            endReason,
+            manualStopRequired: !broadcastArgs.includes('--live-api'),
+          });
+        } catch (error) {
+          log({ event: 'l4-segment-end-failed', message: String(error?.message ?? error) });
+        }
+      }
+      if (activeStream === streamRef) activeStream = null;
+      return info;
+    });
+    streamRef.finalized = finalized;
+    const realStop = async () => {
+      // Ask the broadcast to finish cleanly (complete + health), then fall back to a hard stop.
+      try { writeFileSync(stopFile, 'stop'); } catch { /* ignore */ }
+      const outcome = await Promise.race([
+        handle.exited.then(() => 'exited'),
+        new Promise((resolvePromise) => setTimeout(() => resolvePromise('timeout'), 45_000)),
+      ]);
+      log({ event: 'broadcast-stop', outcome });
+      if (outcome === 'timeout') await handle.stop();
+      try { if (existsSync(stopFile)) unlinkSync(stopFile); } catch { /* ignore */ }
+      await finalized;
+    };
+    const runnerHandle = {
+      exited: finalized,
       stop: async () => {
-        // Ask the broadcast to finish cleanly (complete + health), then fall back to a hard stop.
-        try { writeFileSync(stopFile, 'stop'); } catch { /* ignore */ }
-        const outcome = await Promise.race([
-          handle.exited.then(() => 'exited'),
-          new Promise((resolvePromise) => setTimeout(() => resolvePromise('timeout'), 45_000)),
-        ]);
-        log({ event: 'broadcast-stop', outcome });
-        if (outcome === 'timeout') await handle.stop();
-        try { if (existsSync(stopFile)) unlinkSync(stopFile); } catch { /* ignore */ }
+        // When the host is still running (client died/restarted), keep the stream alive on standby.
+        if (!stopped && !streamRef.exitedResolved) {
+          writeStreamControl({ mode: 'standby' });
+          log({ event: 'stream-standby', reason: 'client-restart' });
+          return;
+        }
+        stopRequested = true;
+        await realStop();
       },
     };
+    streamRef.handle = runnerHandle;
+    activeStream = streamRef;
+    return runnerHandle;
   },
   isStopped: () => stopped,
   stopPromise,
@@ -336,7 +619,15 @@ const runner = createHostRunner({
   },
 });
 
-const result = await runner.run();
+let result;
+try {
+  result = await runner.run();
+} catch (error) {
+  log({ event: 'runner-failed', message: String(error?.message ?? error) });
+  await stopActiveStreamHard();
+  process.exit(error?.l4Complete ? 0 : 1);
+}
+await stopActiveStreamHard();
 log({ event: 'finished', result });
 if (!broadcastArgs.includes('--live-api')) {
   // The fixed-key path never transitions the broadcast, so the channel keeps showing it as live.

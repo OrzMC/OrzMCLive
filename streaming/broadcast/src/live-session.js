@@ -18,6 +18,7 @@ export async function runLiveSession({
   frameRate = '30fps',
   deleteAfter = false,
   ingestProto = 'rtmps',
+  healthIntervalMs = 60_000,
   onEvent = () => {},
   now = () => Date.now(),
 }) {
@@ -41,7 +42,26 @@ export async function runLiveSession({
 
     // The ingest URL embeds the stream key; never log it directly.
     const ingestUrl = ingestProto === 'rtmp' ? (stream.rtmpIngestUrl ?? stream.ingestUrl) : stream.ingestUrl;
-    const pushOutcome = await push(ingestUrl);
+
+    // Platform health is only meaningful while data is flowing: after the push stops YouTube
+    // reports noData/inactive within seconds, so the final read alone is racy. Poll during the
+    // push (default 60s to stay well inside the 10k/day API quota) and keep the final read too.
+    let poller = null;
+    if (Number(healthIntervalMs) > 0) {
+      poller = setInterval(async () => {
+        try {
+          const health = await api.streamHealth(stream.id);
+          emit('health', { phase: 'during', health: health.status });
+        } catch { /* polling is best-effort; the final read still reports */ }
+      }, Number(healthIntervalMs));
+      poller.unref?.();
+    }
+    let pushOutcome;
+    try {
+      pushOutcome = await push(ingestUrl);
+    } finally {
+      if (poller) clearInterval(poller);
+    }
     emit('push-finished', { reason: pushOutcome?.reason ?? null, code: pushOutcome?.code ?? null });
 
     try {
@@ -54,10 +74,10 @@ export async function runLiveSession({
 
     try {
       session.health = await api.streamHealth(stream.id);
-      emit('health', { health: session.health.status });
+      emit('health', { phase: 'final', health: session.health.status });
     } catch (error) {
       session.health = { status: 'noData', configurationIssues: [], error: String(error?.message ?? error) };
-      emit('health-unavailable', { message: session.health.error });
+      emit('health-unavailable', { phase: 'final', message: session.health.error });
     }
 
     if (deleteAfter) {

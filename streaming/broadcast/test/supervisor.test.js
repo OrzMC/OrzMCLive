@@ -96,3 +96,23 @@ test('a stop signal ends the loop without scheduling a restart', async () => {
   assert.equal(result.state, 'stopped');
   assert.ok(!h.events.some((event) => event.event === 'restart-scheduled'));
 });
+
+test('a capture-open failure returns to the host instead of burning the restart budget', async () => {
+  const h = harness([{ reason: 'capture-error', code: -5 }]);
+  const result = await h.run();
+  assert.equal(result.state, 'failed');
+  assert.equal(result.reason, 'capture-error');
+  assert.equal(h.calls, 1);
+  assert.equal(h.sleeps.length, 0);
+  assert.ok(h.events.some((event) => event.event === 'capture-failed'));
+  assert.ok(!h.events.some((event) => event.event === 'given-up'));
+});
+
+test('a source switch restarts the push immediately without consuming the budget', async () => {
+  const h = harness([{ reason: 'source-changed' }, { reason: 'source-changed' }, { reason: 'ended', code: 0 }], { maxRestarts: 0 });
+  const result = await h.run();
+  assert.equal(result.state, 'completed');
+  assert.equal(h.calls, 3);
+  assert.equal(h.sleeps.length, 0);
+  assert.equal(h.events.filter((event) => event.event === 'source-switch').length, 2);
+});

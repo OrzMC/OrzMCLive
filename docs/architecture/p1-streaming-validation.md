@@ -1,8 +1,9 @@
 # P1 直播链路验证计划
 
-更新日期：2026-12-08  
-状态：L1 已批准、L2 已实现（`streaming/`，离线测试）；L3/L4 已获授权，等待用户提供测试账号与自有机器/runner  
-关联：[ADR-0005](../decisions/0005-streaming-health-and-acceptance.md)、[直播链路可靠性设计](../operations/streaming-reliability.md)
+更新日期：2026-12-15  
+状态：L1 已批准；L2 已实现；L3 主体已在直播机真机通过（YouTube 单平台 + ffmpeg 直推）；L4 待 ADR-0010 批准与机器/时间窗口。
+里程碑口径、剩余验收与待决策以[路线图](../roadmap/README.md)为准，证据见[进度归档](../roadmap/progress-log.md)。  
+关联：[ADR-0005](../decisions/0005-streaming-health-and-acceptance.md)、[ADR-0006](../decisions/0006-capture-and-push-route.md)、[直播链路可靠性设计](../operations/streaming-reliability.md)
 
 ## 1. 目标与非目标
 
@@ -33,6 +34,8 @@
 
 未获 L2 之前不新增任何 OBS/推流实现代码；未获 L3 之前不向真实平台推流；未获 L4 之前不启动长稳测试。
 
+> 2026-12-15 口径：采集路线已由 ADR-0006 改为 ffmpeg 直采直推（OBS 推迟），平台已由 ADR-0005 D3/D7 收窄为 YouTube 单平台（Bilibili 冻结）。下文中 OBS / 双平台条目保留为设计基线，不阻塞首版退出。
+
 已完成（L1 + L2，2026-12-08）：
 
 - `streaming/probe`：只读 obs-websocket 5.x 探测（`GetVersion`/`GetStats`/`GetStreamStatus`），输出分层 JSONL 与 `ok | not-streaming | degraded` 判定。
@@ -40,7 +43,9 @@
 - `streaming/viewer`：ffprobe/ffmpeg 观众端探针骨架（元信息 + 窗口帧数），URL 只经 argv 传入且日志脱敏，可判定 `unreachable | no-video | stalled | ok`。
 - CI：`Streaming Probe CI` 离线运行全部测试（安装 ffmpeg 后 viewer 集成为真实执行，非 skip）。
 
-仍待输入（L3/L4）：测试账号与密钥注入方式、Bilibili 观众端入口、独立网络位置的探针主机、长稳机器与时间窗口。见 ADR-0005 附录 B。
+L3 完成情况（2026-12-12）：测试图案、Linux 桌面、直播机 Minecraft 窗口 + 真实声音、Live API 与固定直播码、故障注入恢复均已通过；细节见[进度归档](../roadmap/progress-log.md)与[直播机验收清单](../operations/host-acceptance-checklist.md)。
+
+仍需完成（L4 及 L3 收尾）：12-14 修复后复测已完成（2026-12-15，300/300 ok、推流中 `health=good`，见验收清单附录 B10），故障注入复验已于 2026-12-15 通过（杀 ffmpeg / 杀客户端 / 定时停止），M2 余播放器人工确认；随后为无人值守接入（M3，ADR-0011）、长稳机器与时间窗口（M4，ADR-0010）、观众端探针定时接入（D-08）。Bilibili 冻结，不阻塞首版。
 
 ## 3. 分层健康指标（定义草案）
 

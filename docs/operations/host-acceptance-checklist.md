@@ -1,6 +1,6 @@
 # 直播机验收清单（任何平台 / 任何部署方）
 
-更新日期：2026-12-12  
+更新日期：2026-12-15  
 适用：Windows / Linux / macOS 的受控机器。每个步骤都给出**命令、期望输出、失败判据、要保存的证据**。  
 关联：[BYO OAuth 配置](byo-oauth-setup.md)、[无人值守运行手册](unattended-broadcast-runbook.md)
 
@@ -88,6 +88,15 @@ node src/cli.js --execute --capture desktop --fps 30 --bitrate 6000k --max-runti
 **证据**：`/tmp/audio.jsonl`；一段 30 秒的回放链接（unlisted 即可）。
 
 ---
+
+## 2.5 编码规格（首版 1080p30，按 YouTube 官方要求）
+
+首版直播机规格：**1920x1080 @ 30 fps / 6000 kbps**（YouTube 官方 1080p30 视频码率范围 3000–6000 kbps，
+取上限），关键帧 2 秒，H.264 High@4.1，CBR（bufsize 2x），音频 AAC 192 kbps / 48 kHz 立体声。
+CLI 会在 Live API 模式下校验码率是否落在官方区间，越界时输出 `settings-warning` 事件。
+
+开播前必须先完成服务器登录：宿主会在启动推流前读取客户端日志并等待登录成功（见
+[宿主编排 §8](../../streaming/host/README.md)）；不要在直播画面里输入密码。
 
 ## 3. Live API 开播（推荐方式）
 
@@ -442,3 +451,93 @@ $env:BROADCAST_ARGS = '--supervise --capture window --title "Minecraft*" --fps 6
 - 不要在未获批准前把真实玩家分配给另一个操作者的独立 camera player（生产安全门禁）。
 - 不要把直播码、OAuth token、RCON 密码写入仓库、日志、截图或聊天。
 - 不要为了「看起来更快」把 `-tune zerolatency` 加回来：它会关闭 B 帧和 lookahead，是同码率下发糊的主因。
+
+---
+
+## 附录 B10：2026-12-15 修复后真机复测（M2）
+
+目标：验证 12-14 修复后的完整链路（`run.mjs` 启动客户端 → 进服 → 1080p30 窗口采集 + Stereo Mix → Live API），并固化配置。
+
+最终通过的一大配置（`host.env.ps1`，本机私有）：
+
+```powershell
+$env:ORZMC_CLIENT_ARGS = "client -v 26.3 -u <camera-account> -s <server>"
+$env:BROADCAST_ARGS = '--live-api --supervise --capture window --title "Minecraft*" --fps 30 --bitrate 6000k --privacy unlisted --ingest-proto rtmp --audio device --audio-device "Stereo Mix (Realtek(R) Audio)" --health-interval 30000'
+$env:HOST_WINDOW_SIZE = "1920x1080"
+```
+
+结果（`game-test/out/m2/host-2026-12-15-run3.jsonl`，`summarize-jsonl`）：
+
+| 指标 | 值 |
+|---|---|
+| 时长 | 204.5 s（含启动与收尾，推流约 150 s） |
+| 采样 | 300 / 300 ok（100%） |
+| 重启 | 0 |
+| 平台健康 | 推流中 `good`×5（末次 `noData` 为停止前后瞬态），最终 `good` |
+| 脱敏检查 | JSONL 与日志 0 命中 |
+
+### 本轮暴露并修复的三个问题
+
+| 现象 | 根因 | 修复 |
+|---|---|---|
+| 首次广播连续 6 次 `Error opening input file title=Minecraft 26.3`、耗尽重启预算 `given-up`，留下一个 `ready` 孤儿直播 | 主菜单标题在“进入服务器”瞬间变成 `Minecraft 26.3 - Multiplayer (...)`；`capture-ready` 探测在标题切换前通过，随后 ffmpeg 拿着旧标题启动 | `run.mjs`：客户端带 `-s/--server` 时先等窗口标题进入游戏态（`isInGameTitle`），再调整窗口/探测/起推；`broadcast` 把 `Error opening input file` 归类为 `capture-error`，立即交回宿主重新探测标题，不再空耗重启预算 |
+| 复测 266 采样 100% ok 但 `health=noData`，报告判为平台未给健康数据 | 健康只在停止后查询一次，平台在停推数秒后即报 `noData/inactive`，结果依赖收尾时序 | Live 模式推流期间按 `--health-interval`（默认 60s）轮询 `liveStreams.healthStatus`（事件带 `phase=during`），停止后再读一次 `phase=final`；报告优先采用推流中的健康并通过 `healthStates` 展示分布 |
+| `check-host` 报 `audio-device` 缺失（实际 Stereo Mix 可用） | `ffmpeg -list_devices` 把设备列表写到 stderr 且退出码为 0，旧 `execFileSync` 成功路径丢弃 stderr | `check-host.mjs` 改用 `spawnSync` 同时捕获 stderr |
+
+### 结论与遗留
+
+- 修复后 1080p30 真机链路一次通过；再启动无需人工介入（除服务器 `/login`，属 M3）。
+- 遗留：播放器端人工确认 1080p30 观感；杀 ffmpeg / 杀客户端的故障注入需在下次开播窗口复验；
+  上轮遗留的 `Hpmj5I0n22A`（unlisted，`ready`、无数据）与旧测试广播可在 Studio 或 API 清理。
+
+### B10 补充：故障注入复验（2026-12-15）与标题时区
+
+同一修复后的代码上完成完整故障注入（`game-test/out/m2/fault-2026-12-15b.jsonl`，415 采样 / 100% ok / 1 次推流重启 / 0 凭证命中）：
+
+| 注入 | 时间线 | 结果 |
+|---|---|---|
+| 杀 ffmpeg | `session-exit(exit)` → `restart-scheduled` → 1s 后 `session-start`（attempt=2）→ 同一 broadcast `health=good` | PASS |
+| 杀 Minecraft 客户端 | `game-monitor-ended(exited)` → 停推流并 `broadcast-completed` → 15s 后 `client-restart-scheduled` → `client-started` → 自动进服 → 新 broadcast `GNSlBDwFWY8` → `health=good` | PASS |
+| 定时停止（`HOST_MAX_RUNTIME_MS`） | 两个 broadcast 均 `broadcast-completed`，最终 `health=good`，退出码 0 | PASS |
+
+直播标题时区：默认标题此前用 UTC（如本地 20:29 显示为 `12:29`），已改为宿主本地时区
+（`OrzMC window:... 2026-12-15 20:29`）；需要固定标题时仍可用 `--live-title` 覆盖。
+
+> 认证状态备注（2026-12-15）：当日 `run3` 与部分历史运行中，客户端进服后服务器每 10 秒重复提示
+> `请输入 /login <密码> 来登录`，账号处于未登录状态（画面仍可采集，但账号功能受限）；
+> 人工在游戏窗口登录一次后 AuthMe session 生效，后续重启客户端在 session 有效期内不再提示。
+> 这确认了 M3 自动登录是无人值守的必要环节；`login.js` 的提示匹配已按真实日志补齐。
+
+### B10 补充：自动登录真机验证（2026-12-15）
+
+账号与密码分别由环境变量管理：`ORZMC_ACCOUNT`（覆盖/追加客户端 `-u`）与 `ORZMC_LOGIN_PASSWORD`。
+
+| 场景 | 期望 | 实测 |
+|---|---|---|
+| 正向（服务器要求 `/login`） | 日志命中提示 → 注入 `/login` → `登录成功` → 才开播 | `login-required → login-attempt×2 → login-ok → broadcast-started → health=good`；PASS（首次注入在世界加载期被丢弃，重试成功；证据 `game-test/out/m3/real-login-forced.jsonl`） |
+| 错误密码 | 三次失败后阻止开播，不推登录界面 | `login-failed(attempts-exhausted) → login-blocked-broadcast`，无 `broadcast-started`，退出码 1；PASS（`game-test/out/m3/wrong-password.jsonl`） |
+| 未配置密码且出现提示 | 阻止开播 | `login-failed(password-missing) → login-blocked-broadcast`；PASS |
+| 人工回退 `ORZMC_REQUIRE_MANUAL_LOGIN=1` | 不注入键盘，等待人工登录成功后开播 | 接线测试 PASS（`game-test/out/m3/positive-manual.jsonl`） |
+
+密码脱敏检查：JSONL、宿主日志、客户端日志均未出现密码值。
+
+### B10 补充：L4 长稳状态与合并报告（2026-12-15，方案 C + Live API）
+
+在 `host.env.ps1` 增加（示例）：
+
+```powershell
+$env:HOST_L4_STATE = "$env:TEMP\orzmc-l4-state.json"
+$env:HOST_L4_RUN_ID = "l4-2026-12-20"     # 新运行可省略（默认按日期）
+$env:HOST_PLANNED_HOURS = "72"
+$env:HOST_L4_DAILY_LIMIT = "3"            # 预算上限 = 每日上限 × 天数（默认 3×3=9）
+```
+
+- 每个 broadcast 启动为一个 segment；结束时自动写入采样统计、平台健康与 `broadcastId`。
+- 崩溃/强杀：下次启动把未闭合 segment 关闭为 `unknown`；停机时间不计入累计在线。
+- 计划窗口到期后不会再启动新 broadcast（退出码 0）；重启预算耗尽则拒绝开播（退出码 1，L4 判失败）。
+- 每个分段使用独立的 `HOST_OUT` 文件（如 `broadcast-<n>.jsonl`），结束后用状态文件合并：
+
+```bash
+node streaming/broadcast/scripts/summarize-jsonl.mjs --merge "$TEMP/orzmc-l4-state.json" \
+  broadcast-1.jsonl broadcast-2.jsonl
+```

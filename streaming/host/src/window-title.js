@@ -15,3 +15,12 @@ export function replaceTitleArg(args, title) {
 export function hasTitleArg(args) {
   return args.includes('--title');
 }
+
+/**
+ * Vanilla appends " - Multiplayer ..." / " - Singleplayer" only after the world/server is loaded.
+ * The host uses this to avoid starting the push while the client is still on the main menu: the
+ * title changes during login and gdigrab would fail with "Error opening input file title=...".
+ */
+export function isInGameTitle(title) {
+  return typeof title === 'string' && / - (Multiplayer|Singleplayer)\b/.test(title);
+}

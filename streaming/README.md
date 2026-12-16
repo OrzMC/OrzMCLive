@@ -237,6 +237,10 @@ node src/cli.js --execute --capture lavfi --audio lavfi --out samples.jsonl
 
 判定：`ok` / `not-pushing`（输出时钟缺失）/ `degraded`（`output-clock-stalled`、`slow-output-clock`、
 `no-frames-captured`、`dropping-frames`、`low-fps`、`low-bitrate`）。
+
+Live API 模式在推流期间按 `--health-interval`（默认 60s，0 关闭）轮询平台 `healthStatus`，
+输出 `type=live-event, event=health, phase=during`；停止后再读一次 `phase=final`。
+报告优先采用推流中的健康证据（`healthStates` 展示各状态计数），避免停止后的短暂 `noData` 误判。
 与 OBS 时期一致：**ffmpeg 在运行不等于健康**，平台层与观众层仍需另外采集（`streaming/viewer` + YouTube 侧）。
 
 ## 13. 无人值守自动开播（`--supervise`）

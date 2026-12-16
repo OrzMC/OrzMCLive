@@ -63,10 +63,24 @@ export async function supervise({
       return { state: 'stopped', attempt };
     }
 
+    // A source switch (game window <-> standby image) is planned, not a failure: restart the push
+    // immediately with the new input and do not consume the restart budget.
+    if (outcome?.reason === 'source-changed') {
+      onEvent({ event: 'source-switch', attempt, at: now() });
+      continue;
+    }
+
     // A clean end of the scheduled run (for example --max-runtime) is not a failure.
     if (outcome?.reason === 'ended' && outcome?.code === 0) {
       onEvent({ event: 'completed', attempt, at: now() });
       return { state: 'completed', attempt };
+    }
+
+    // A capture input that cannot be opened (stale window title) will not heal by retrying the same
+    // title: hand control back to the host runner, which re-detects the window title and restarts us.
+    if (outcome?.reason === 'capture-error') {
+      onEvent({ event: 'capture-failed', attempt, code: outcome?.code ?? null, at: now() });
+      return { state: 'failed', attempt, reason: 'capture-error' };
     }
 
     const timestamp = now();

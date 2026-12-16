@@ -105,3 +105,13 @@ test('blocks Windows hosts that run in Session 0', () => {
   assert.equal(desktopSession.ready, true);
   assert.ok(desktopSession.checks.find((check) => check.id === 'interactive-session').ok);
 });
+
+test('prefers the health measured while pushing over a post-stop noData read', () => {
+  const report = summarize([
+    { type: 'live-event', at: '2026-01-01T00:00:00.000Z', event: 'broadcast-created', broadcastId: 'b1', streamId: 's1' },
+    sample('2026-01-01T00:00:01.000Z', 'ok'),
+    { type: 'live-event', at: '2026-01-01T00:00:02.000Z', event: 'health', phase: 'during', health: 'good' },
+    { type: 'live-event', at: '2026-01-01T00:00:03.000Z', event: 'health', phase: 'final', health: 'noData' },
+  ]);
+  assert.equal(report.live.health, 'good');
+});
